@@ -91,66 +91,237 @@ def daily(rows: list[dict]) -> dict[str, dict]:
     return {row["timestamp"][:10]: row for row in sorted(rows, key=lambda row: row["timestamp"])}
 
 
-def _smooth(x, y, n=300):
-    """A monotone cubic (PCHIP) through the points: smooth, but never overshooting them (or dipping below zero)."""
-    import numpy as np
+def daily_files(rows: list[dict]) -> dict[str, dict[str, int]]:
+    """Words per file in the last build of each day, keyed by date (YYYY-MM-DD), in date order."""
+    builds: dict[str, dict[str, int]] = {}
+    for line, row in enumerate(rows, start=2):
+        try:
+            datetime.fromisoformat(row["timestamp"])
+            builds.setdefault(row["timestamp"], {})[row["file"]] = int(row["words"])
+        except (KeyError, TypeError, ValueError):
+            raise LogError(f"can't read line {line} of the per-file log: {','.join(map(str, row.values()))!r} "
+                           f"(expected e.g. 2026-10-20T14:30:00,chapters/intro.tex,3412)") from None
+    return {time[:10]: words for time, words in sorted(builds.items())}
 
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    if len(x) < 3:
-        return x, y
-    h, d = np.diff(x), np.diff(y) / np.diff(x)
-    m = np.empty_like(y)
-    m[0], m[-1] = d[0], d[-1]
-    w1, w2 = 2 * h[1:] + h[:-1], h[1:] + 2 * h[:-1]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        m[1:-1] = np.where(d[:-1] * d[1:] > 0, (w1 + w2) / (w1 / d[:-1] + w2 / d[1:]), 0)
-    xs = np.linspace(x[0], x[-1], n)
-    k = np.clip(np.searchsorted(x, xs, side="right") - 1, 0, len(x) - 2)
-    t = (xs - x[k]) / h[k]
-    ys = ((2 * t**3 - 3 * t**2 + 1) * y[k] + (t**3 - 2 * t**2 + t) * h[k] * m[k]
-          + (-2 * t**3 + 3 * t**2) * y[k + 1] + (t**3 - t**2) * h[k] * m[k + 1])
-    return xs, ys
+
+# The plot's style: warm graphite ink and hairlines, pastel chapter fills, monospace numbers and uppercase labels.
+INK, MUTED = "#1c1b19", "#686359"
+GRID = "#e5e4e3"
+LANE = "#f1f0ef"                # an empty chapter strip
+WASH = "#ebe9e5"                # under the total where there are no per-chapter counts
+CHAPTER_COLORS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
+OTHER, OTHER_COLOR = "Other", "#a8a196"
+PASTEL = 0.38                   # share of the chapter color in its fill (the rest is white)
+BINS = (1, 150, 350, 600, 900)  # words changed in a day, for the strip shades
+SHADES = (0.22, 0.4, 0.58, 0.78, 1.0)
+
+
+def _pastel(color: str) -> str:
+    return "#" + "".join(f"{round(255 - PASTEL * (255 - int(color[i:i + 2], 16))):02x}" for i in (1, 3, 5))
+
+
+def _fonts() -> tuple[list[str], list[str]]:
+    """Installed sans and monospace fonts, best first (matplotlib warns on every missing one)."""
+    from matplotlib import font_manager
+
+    have = {f.name for f in font_manager.fontManager.ttflist}
+
+    def pick(names):
+        return [n for n in names[:-1] if n in have] + names[-1:]
+
+    return (pick(["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"]),
+            pick(["SF Mono", "Menlo", "Consolas", "DejaVu Sans Mono"]))
+
+
+def chapter_series(cfg: Config) -> tuple[list[str], list[tuple[str, str, list[int]]]]:
+    """The days of the per-file log, and for each chapter in reading order (name, color, words on each of those
+    days). At most 8 chapters: past that, the last ones are shown as "Other", as are files no longer counted."""
+    from .chapters import chapters
+
+    file_days = daily_files(read(cfg.files_csv))
+    if not file_days:
+        return [], []
+    order, of = chapters(cfg)
+
+    def name(f):
+        return of.get(f) or cfg.chapter_of(f) or OTHER
+
+    has_words = {name(f) for words in file_days.values() for f, n in words.items() if n}
+    names = [n for n in order if n in has_words]
+    names += sorted(has_words - set(names) - {OTHER})       # named in [chapters], but no longer counted
+    if OTHER in has_words:
+        names.append(OTHER)
+    if len(names) > len(CHAPTER_COLORS):
+        names = names[:len(CHAPTER_COLORS) - 1] + [OTHER]
+    group = {f: (name(f) if name(f) in names else OTHER) for words in file_days.values() for f in words}
+    series = []
+    for i, chapter in enumerate(names):
+        words = [sum(n for f, n in file_days[day].items() if group[f] == chapter) for day in file_days]
+        series.append((chapter, OTHER_COLOR if chapter == OTHER else CHAPTER_COLORS[i], words))
+    return list(file_days), series
+
+
+def _tiles(cfg: Config, days: dict[str, dict]) -> list[tuple[str, str, str]]:
+    """(label, value, note) for the latest counts and the goal, shown above the chart."""
+    import math
+
+    dates = list(days)
+    words = int(days[dates[-1]]["words"])
+    goal, goal_date = cfg.goal_words, cfg.goal_date
+    tiles = [("WORDS", f"{words:,}", f"of {goal:,}" if goal else "")]
+    if len(dates) > 1:
+        last = date.fromisoformat(dates[-1])
+        label = "TODAY" if last == date.today() else f"{last:%b} {last.day}".upper()
+        tiles.append((label, f"{words - int(days[dates[-2]]['words']):+,}", "words"))
+    pages = [r["pages"] for r in days.values() if r["pages"]]
+    if pages:
+        tiles.append(("PAGES", f"{int(pages[-1]):,}", f"of {cfg.goal_pages:,}" if cfg.goal_pages else ""))
+    if goal and words >= goal:
+        tiles.append(("GOAL", "reached", ""))
+    elif goal:
+        left = goal - words
+        n = (goal_date - date.today()).days if goal_date else 0
+        if n > 0:
+            tiles.append(("TO GOAL", f"{math.ceil(left / n):,}/day", f"until {goal_date:%b} {goal_date.day}, {goal_date.year}"))
+        else:
+            tiles.append(("TO GOAL", f"{left:,}", f"words; {goal_date} has passed" if goal_date else "words"))
+    return tiles
 
 
 def plot(cfg: Config):
-    """Words and pages over time, one panel each, labelled only with the latest counts."""
+    """The latest counts, total words over time split into chapters, and a strip per chapter shaded on the days
+    it changed."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+    from matplotlib.transforms import blended_transform_factory
 
     days = daily(read(cfg.csv))
     if not days:
         return
-    series = []
-    for key, goal, color in (("words", cfg.goal_words, "#2a78d6"), ("pages", cfg.goal_pages, "#eb6834")):
-        points = [(mdates.date2num(datetime.fromisoformat(day)), int(r[key])) for day, r in days.items() if r[key]]
-        if points:
-            series.append((key, goal, color, points))
-    fig, axes = plt.subplots(len(series), 1, sharex=True, squeeze=False, figsize=(4, 0.3 + 1.6 * len(series)),
-                             layout="constrained")
-    for ax, (key, goal, color, points) in zip(axes[:, 0], series):
-        x, y = zip(*points)
-        ax.fill_between(*_smooth(x, y), color=color, alpha=0.15, linewidth=0)
-        ax.plot(*_smooth(x, y), color=color, linewidth=2, solid_capstyle="round")
-        ax.plot(x[-1], y[-1], "o", color=color, markersize=7, markeredgecolor="white", markeredgewidth=1.5,
-                clip_on=False)
-        ax.text(0, 1, f"{y[-1]:,}" + (f" of {goal:,}" if goal else "") + f" {key}", transform=ax.transAxes,
-                ha="left", va="top", fontsize=13, color="#0b0b0b")
-        ax.set_ylim(0, max(y) * 1.4 or 1)       # headroom above the curve for the label
-        ax.set_yticks([])
-        for side in ("left", "right", "top"):
-            ax.spines[side].set_visible(False)
-        ax.spines["bottom"].set_color("0.85")
-        ax.tick_params(length=0, labelsize=8, labelcolor="#6b6a66")
-    start, end = mdates.date2num(datetime.fromisoformat(min(days))), mdates.date2num(datetime.fromisoformat(max(days)))
-    bottom = axes[-1, 0]
-    bottom.set_xticks([start, end] if end > start else [start])
-    bottom.xaxis.set_major_formatter(lambda v, _: f"{mdates.num2date(v):%b} {mdates.num2date(v).day}")
-    if end > start:
-        bottom.set_xlim(start, end)
-        bottom.get_xticklabels()[0].set_ha("left")
-        bottom.get_xticklabels()[-1].set_ha("right")
-    cfg.plot.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(cfg.plot, dpi=150)
-    plt.close(fig)
+    file_days, series = chapter_series(cfg)
+    sans, mono = _fonts()
+
+    def num(day):
+        return mdates.date2num(datetime.fromisoformat(day))
+
+    dates = list(days)
+    xs, ys = [num(d) for d in dates], [int(days[d]["words"]) for d in dates]
+
+    # Layout, in inches from the top: tiles, chart, then the chapter strips.
+    W, L, R, PAD, ROW = 6.2, 1.3, 0.62, 0.15, 0.26
+    chart_top, chart_h = 0.95, 1.45
+    strips_top = chart_top + chart_h + 0.45
+    H = (strips_top + ROW * len(series) if series else chart_top + chart_h) + 0.38
+
+    with plt.rc_context({"font.family": "sans-serif", "font.sans-serif": sans, "font.monospace": mono,
+                         "font.size": 8, "axes.linewidth": 0.6}):
+        fig = plt.figure(figsize=(W, H), dpi=150, facecolor="white")
+
+        def axes(top, h):
+            ax = fig.add_axes((L / W, (H - top - h) / H, (W - L - R) / W, h / H))
+            for side in ax.spines.values():
+                side.set_visible(False)
+            ax.tick_params(length=0, labelsize=7, labelcolor=MUTED)
+            return ax
+
+        def fig_text(x, top, text, **kw):
+            fig.text(x / W, 1 - top / H, text, **{"color": MUTED, "va": "baseline", **kw})
+
+        for i, (label, value, note) in enumerate(_tiles(cfg, days)):
+            x = PAD + i * 1.4
+            fig_text(x, 0.27, label, family="monospace", fontsize=6.5)
+            fig_text(x, 0.56, value, family="monospace", fontsize=15, color=INK)
+            fig_text(x, 0.74, note, fontsize=7)
+
+        # Total words: the ink line over chapter layers (or a plain wash before per-file counts were logged).
+        ax = axes(chart_top, chart_h)
+        ax.fill_between(xs, ys, color=WASH, linewidth=0, zorder=1)
+        if series:
+            fx = [num(d) for d in file_days]
+            base = [0] * len(fx)
+            for i, (_, color, words) in enumerate(series):
+                top = [b + n for b, n in zip(base, words)]
+                ax.fill_between(fx, base, top, color=_pastel(color), linewidth=0, zorder=2)
+                if i < len(series) - 1:
+                    ax.plot(fx, top, color="white", linewidth=0.7, zorder=2.5)
+                base = top
+        ax.plot(xs, ys, color=INK, linewidth=1.8, solid_capstyle="round", solid_joinstyle="round", zorder=3)
+        ax.plot(xs[-1], ys[-1], "o", color=INK, markersize=5.5, markeredgecolor="white", markeredgewidth=1.4,
+                clip_on=False, zorder=4)
+        peak = max(max(ys), 1)
+        step = next(s * 10 ** e for e in range(9) for s in (1, 2, 5) if s * 10 ** e >= peak / 4)
+        ax.set_ylim(0, -(-peak * 1.08 // step) * step)
+        ticks = [step * k for k in range(1, int(ax.get_ylim()[1] // step) + 1)]
+        ax.set_yticks(ticks)
+        ax.yaxis.tick_right()
+        ax.yaxis.set_major_formatter(lambda v, _: f"{v / 1000:g}K" if step >= 1000 else f"{v:,.0f}")
+        for t in ticks:
+            ax.axhline(t, color=GRID, linewidth=0.6, zorder=0)
+        ax.axhline(0, color=GRID, linewidth=0.6, zorder=0)
+        left = blended_transform_factory(fig.transFigure, ax.transAxes)
+        ax.text(PAD / W, 1, "TOTAL", transform=left, family="monospace", fontsize=6.5, color=MUTED, va="top")
+        if series:
+            ax.text(PAD / W, 0.88, "by chapter", transform=left, fontsize=7, color=MUTED, va="top")
+        charts = [ax]
+
+        # One strip per chapter, shaded by the words it changed each day.
+        if series:
+            ax = axes(strips_top, ROW * len(series))
+            ax.set_ylim(len(series), 0)
+            ax.set_yticks([])
+            fx = [num(d) for d in file_days]
+            rows = blended_transform_factory(fig.transFigure, ax.transData)
+            for r, (chapter, color, words) in enumerate(series):
+                ax.add_patch(Rectangle((xs[0] - 0.5, r + 0.18), xs[-1] - xs[0] + 1, 0.64, color=LANE, linewidth=0))
+                for j in range(1, len(words)):
+                    change = abs(words[j] - words[j - 1])
+                    if change >= BINS[0]:
+                        alpha = SHADES[sum(change >= b for b in BINS) - 1]
+                        ax.add_patch(Rectangle((fx[j] - 0.42, r + 0.18), 0.84, 0.64, facecolor=INK, alpha=alpha,
+                                               linewidth=0))
+                ax.add_patch(Rectangle((PAD / W, r + 0.3), 0.1 / W, 0.4, transform=rows, color=_pastel(color),
+                                       clip_on=False))
+                short = chapter if len(chapter) <= 16 else chapter[:14].rstrip() + "…"
+                ax.text((PAD + 0.17) / W, r + 0.5, short, transform=rows, color=INK, va="center")
+                ax.text(1 - PAD / W, r + 0.5, f"{words[-1]:,}", transform=rows, family="monospace", fontsize=7,
+                        color=MUTED, va="center", ha="right")
+            y = strips_top - 0.16
+            fig_text(PAD, y, "BY CHAPTER", family="monospace", fontsize=6.5)
+            fig_text(L, y, "shade = words changed that day", fontsize=7)
+            key = W - R - len(SHADES) * 0.12 - 0.3
+            fig_text(key - 0.05, y, "LESS", family="monospace", fontsize=6, ha="right")
+            for i, alpha in enumerate(SHADES):
+                fig.patches.append(Rectangle(((key + i * 0.12) / W, 1 - (y + 0.01) / H), 0.1 / W, 0.1 / H,
+                                             transform=fig.transFigure, facecolor=INK, alpha=alpha, linewidth=0))
+            fig_text(key + len(SHADES) * 0.12 + 0.03, y, "MORE", family="monospace", fontsize=6)
+            charts.append(ax)
+
+        # A shared date axis: month gridlines, labelled at the bottom.
+        first, last = datetime.fromisoformat(dates[0]), datetime.fromisoformat(dates[-1])
+        months = [datetime(y, m, 1) for y in range(first.year, last.year + 1) for m in range(1, 13)
+                  if first < datetime(y, m, 1) <= last]
+        if len(months) >= 2:
+            ticks = [mdates.date2num(m) for m in months[::1 if len(months) <= 12 else 3]]
+            label = "{:%b}"
+        else:
+            ticks = [xs[0], xs[-1]] if xs[-1] > xs[0] else [xs[0]]
+            label = "{0:%b} {0.day}"
+        for ax in charts:
+            ax.set_xlim(xs[0] - 0.5, xs[-1] + 0.5)
+            ax.set_xticks(ticks)
+            ax.xaxis.set_major_formatter(lambda v, _: label.format(mdates.num2date(v)).upper())
+            ax.tick_params(axis="x", labelbottom=ax is charts[-1], pad=6)
+            for t in ticks if len(months) >= 2 else []:
+                ax.axvline(t, color=GRID, linewidth=0.6, zorder=0)
+            for t in ax.get_xticklabels() + ax.get_yticklabels():
+                t.set_family("monospace")
+        if len(months) < 2 and len(ticks) == 2:
+            charts[-1].get_xticklabels()[0].set_ha("left")
+            charts[-1].get_xticklabels()[-1].set_ha("right")
+
+        cfg.plot.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(cfg.plot, facecolor="white")
+        plt.close(fig)

@@ -41,6 +41,12 @@ plot = "progress/progress.png"
 # words = 80000
 # pages = 200
 # date = {goal_date}
+
+[chapters]                     # optional: how the plot groups files into chapters. By default each file the
+                               # main file includes is a chapter (with the files it includes), named by its
+                               # \\chapter{{...}} title. Names listed here take the files their patterns match:
+# "Introduction" = ["chapters/intro*"]
+# "Methods" = ["chapters/methods/*", "appendix-b"]
 """
 
 
@@ -67,6 +73,7 @@ class Config:
     goal_words: int | None
     goal_pages: int | None
     goal_date: dt.date | None
+    chapters: dict[str, list[str]]
 
     @property
     def root(self) -> Path:
@@ -80,12 +87,23 @@ class Config:
             return path.as_posix()
 
     def is_excluded(self, path: Path) -> bool:
-        rel = self.rel(path)
-        for pattern in self.exclude:
-            for pat in (pattern, pattern + ".tex"):
-                if fnmatch(rel, pat) or ("/" not in pat and PurePosixPath(rel).match(pat)):
-                    return True
-        return False
+        return _matches(self.rel(path), self.exclude)
+
+    def chapter_of(self, rel: str) -> str | None:
+        """The chapter `[chapters]` assigns the file at `rel` (relative to the project) to, if any."""
+        for name, patterns in self.chapters.items():
+            if _matches(rel, patterns):
+                return name
+        return None
+
+
+def _matches(rel: str, patterns: list[str]) -> bool:
+    """A pattern without a "/" matches a file name in any folder; with one, the whole path. ".tex" is optional."""
+    for pattern in patterns:
+        for pat in (pattern, pattern + ".tex"):
+            if fnmatch(rel, pat) or ("/" not in pat and PurePosixPath(rel).match(pat)):
+                return True
+    return False
 
 
 def find(start: Path) -> Path | None:
@@ -121,6 +139,11 @@ def load(start: Path) -> Config:
     include = get(None, "include", list, None)
     if not include:
         raise ConfigError(f"{path}: `include` should list at least one .tex file")
+    chapters = data.get("chapters", {})
+    if not isinstance(chapters, dict) or not all(
+            isinstance(v, list) and all(isinstance(p, str) for p in v) for v in chapters.values()):
+        raise ConfigError(f'{path}: `[chapters]` should give each chapter a list of file patterns, '
+                          f'e.g. "Introduction" = ["chapters/intro*"]')
     return Config(
         path=path,
         include=include,
@@ -139,4 +162,5 @@ def load(start: Path) -> Config:
         goal_words=get("goal", "words", int, None),
         goal_pages=get("goal", "pages", int, None),
         goal_date=get("goal", "date", dt.date, None),
+        chapters=chapters,
     )

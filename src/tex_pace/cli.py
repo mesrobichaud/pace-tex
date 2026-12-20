@@ -25,7 +25,7 @@ def die(message):
 
 def measure(cfg: Config, pdf: Path | None) -> tuple[dict[str, int], int | None]:
     """Words per file and the page count (None, with a warning, if the PDF can't be read)."""
-    files, warnings = collect_files(cfg)
+    files, warnings, _ = collect_files(cfg)
     for w in warnings:
         warn(w)
     words = count_words(cfg, files)

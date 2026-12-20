@@ -2,7 +2,8 @@
 
 VSCodium and the [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) provide convenience for writing in LaTeX. For shared projects VSCodium offers the flexibility of working offline with syncing to e.g., OverLeaf using git-integration. This Python package installs separately and integrates with LaTeX Workshop to track the progress of your writing. 
 
-Each time LaTeX Workshop (VSCodium/VSCode) builds the PDF, tex-pace counts the number of words and pages in the PDF and adds them to a CSV log. Currently, a basic visual of progress can be output. 
+Each time LaTeX Workshop (VSCodium/VSCode) builds the PDF, tex-pace counts the number of words and pages in the PDF and adds them to a CSV log. A plot shows the progress over time, and on which days each chapter was worked on
+(see [The plot](#the-plot)). 
 
 - **Words**: body text counted by [TeXcount](https://app.uio.no/ifi/texcount/), in the files you choose (and the
   files they `\input` / `\include`). Headings, captions, maths and the bibliography are not counted by default.
@@ -156,6 +157,31 @@ and the commit and pages left empty if you don't know them:
 ```
 
 Then run `tex-pace plot` (or build with `--plot`) to redraw the plot.
+
+## The plot
+
+`progress/progress.png` shows, from the last build of each day:
+
+- **The latest counts**: words, the change since the previous day logged, pages, and with a goal and date set, the
+  words per day still needed.
+- **Total words over time**, the area under the line split by chapter.
+- **One strip per chapter**, shaded on each day the chapter changed: darker for more words added or removed.
+
+The chapter split comes from `progress/files.csv`, so it starts on the first build logged with per-file counts;
+before that the area is plain gray. By default each file the main file includes is a chapter, together with the
+files it includes, named by its first `\chapter{...}` title (or else its file name); the main file's own text is a
+chapter of its own. To group files differently, name the chapters in `tex-pace.toml`, each with the files that belong
+to it (patterns as in `exclude`):
+
+```toml
+[chapters]
+"Introduction" = ["chapters/intro*"]
+"Methods" = ["chapters/methods/*", "appendix-b"]
+```
+
+Files not listed keep their default chapter. Chapters are grouped when the plot is drawn, so a change here
+regroups every day already logged. Up to 8 chapters are shown; past that, the last ones are shown together as
+"Other", as are files that are no longer counted.
 
 ## License
 

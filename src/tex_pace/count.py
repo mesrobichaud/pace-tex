@@ -28,17 +28,19 @@ def _resolve(name: str, folders: list[Path]) -> Path | None:
     return None
 
 
-def collect_files(cfg: Config) -> tuple[list[Path], list[str]]:
-    """The files to count, in reading order, and warnings about inputs that could not be found."""
-    files, seen, warnings = [], set(), []
+def collect_files(cfg: Config) -> tuple[list[Path], list[str], dict[Path, Path]]:
+    """The files to count, in reading order, warnings about inputs that could not be found, and the top-level
+    file of each: a file matched by `include`, or a file one of those includes directly (a chapter, usually)."""
+    files, seen, warnings, tops = [], set(), [], {}
 
-    def visit(path: Path, base: Path):
+    def visit(path: Path, base: Path, top: Path | None):
         if path in seen:
             return
         seen.add(path)
         if cfg.is_excluded(path):
             return
         files.append(path)
+        tops[path] = top or path
         if not cfg.follow_inputs:
             return
         text = COMMENT_RE.sub("", path.read_text(encoding="utf-8", errors="replace"))
@@ -52,7 +54,7 @@ def collect_files(cfg: Config) -> tuple[list[Path], list[str]]:
                 child_base = folder
             child = _resolve(name, folders)
             if child:
-                visit(child, child_base if m["cmd"] else child.parent)
+                visit(child, child_base if m["cmd"] else child.parent, top or child)
             elif Path(name.strip()).suffix in ("", ".tex"):     # \input{plot.pgf} etc. are not text
                 warnings.append(f"{cfg.rel(path)}: could not find the file in {m[0]}")
 
@@ -61,8 +63,8 @@ def collect_files(cfg: Config) -> tuple[list[Path], list[str]]:
         if not matches:
             warnings.append(f"`include` pattern {pattern!r} matches no files in {cfg.root} (paths are relative to {cfg.path.name})")
         for match in matches:
-            visit(match.resolve(), cfg.root)
-    return files, warnings
+            visit(match.resolve(), cfg.root, None)
+    return files, warnings, tops
 
 
 def count_words(cfg: Config, files: list[Path]) -> dict[str, int]:
