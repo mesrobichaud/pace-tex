@@ -151,3 +151,7 @@ and the commit and pages left empty if you don't know them:
 ```
 
 Then run `tex-pace plot` (or build with `--plot`) to redraw the plot.
+
+## License
+
+[MIT](LICENSE)
