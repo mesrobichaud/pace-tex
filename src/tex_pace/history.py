@@ -213,9 +213,10 @@ def plot(cfg: Config):
     dates = list(days)
     xs, ys = [num(d) for d in dates], [int(days[d]["words"]) for d in dates]
 
-    # Layout, in inches from the top: tiles, chart, then the chapter strips.
+    # Layout, in inches from the top: the title (if any), tiles, chart, then the chapter strips.
     W, L, R, PAD, ROW = 6.2, 1.3, 0.62, 0.15, 0.26
-    chart_top, chart_h = 0.95, 1.45
+    tiles_top = 0.42 if cfg.title else 0
+    chart_top, chart_h = tiles_top + 0.95, 1.45
     strips_top = chart_top + chart_h + 0.45
     H = (strips_top + ROW * len(series) if series else chart_top + chart_h) + 0.38
 
@@ -233,11 +234,13 @@ def plot(cfg: Config):
         def fig_text(x, top, text, **kw):
             fig.text(x / W, 1 - top / H, text, **{"color": MUTED, "va": "baseline", **kw})
 
+        if cfg.title:
+            fig_text(PAD, 0.33, cfg.title, fontsize=12, weight="bold", color=INK)
         for i, (label, value, note) in enumerate(_tiles(cfg, days)):
             x = PAD + i * 1.4
-            fig_text(x, 0.27, label, family="monospace", fontsize=6.5)
-            fig_text(x, 0.56, value, family="monospace", fontsize=15, color=INK)
-            fig_text(x, 0.74, note, fontsize=7)
+            fig_text(x, tiles_top + 0.27, label, family="monospace", fontsize=6.5)
+            fig_text(x, tiles_top + 0.56, value, family="monospace", fontsize=15, color=INK)
+            fig_text(x, tiles_top + 0.74, note, fontsize=7)
 
         # Total words: the ink line over chapter layers (or a plain wash before per-file counts were logged).
         ax = axes(chart_top, chart_h)

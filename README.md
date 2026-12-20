@@ -49,6 +49,7 @@ tex-pace status    # check which files are counted
 Next, modify `tex-pace.toml` as needed. After `tex-pace init` it will be in located in the project folder, and the paths it specifies are relative.
 
 ```toml
+title = "PhD thesis"            # optional: shown at the top of the plot
 include = ["main.tex"]          # files to count (globs allowed); their \input/\include/\subfile/\import are followed
 exclude = ["frontmatter/*", "appendix*.tex"]   # not counted, and not followed
 follow_inputs = true            # false: count only the files matched by `include`

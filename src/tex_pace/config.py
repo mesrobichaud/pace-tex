@@ -17,6 +17,7 @@ CONFIG_NAME = "tex-pace.toml"
 TEMPLATE = """\
 # tex-pace configuration. Paths are relative to this file. See the tex-pace README for details and examples.
 
+title = ""                     # optional: shown at the top of the plot, e.g. "PhD thesis"
 {include:<31}# files to count (globs allowed); the files they \\input or \\include are counted too
 exclude = []                   # files not counted, e.g. ["frontmatter/*", "appendix*.tex"]
 follow_inputs = true           # false: count only the files matched by `include`
@@ -57,6 +58,7 @@ class ConfigError(Exception):
 @dataclass
 class Config:
     path: Path
+    title: str
     include: list[str]
     exclude: list[str]
     follow_inputs: bool
@@ -146,6 +148,7 @@ def load(start: Path) -> Config:
                           f'e.g. "Introduction" = ["chapters/intro*"]')
     return Config(
         path=path,
+        title=get(None, "title", str, "").strip(),
         include=include,
         exclude=get(None, "exclude", list, []),
         follow_inputs=get(None, "follow_inputs", bool, True),
