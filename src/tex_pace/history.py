@@ -8,6 +8,7 @@ from pathlib import Path
 from .config import Config
 
 FIELDS = ("timestamp", "commit", "words", "pages")
+FILE_FIELDS = ("timestamp", "file", "words")
 
 
 def read(path: Path) -> list[dict]:
@@ -15,6 +16,39 @@ def read(path: Path) -> list[dict]:
         return []
     with open(path, newline="") as f:
         return list(csv.DictReader(f))
+
+
+def _write(path: Path, fields: tuple[str, ...], rows: list[dict], header: bool):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", newline="") as f:
+        writer = csv.DictWriter(f, fields)
+        if header:
+            writer.writeheader()
+        writer.writerows(rows)
+
+
+def append_files(path: Path, timestamp: str, words: dict[str, int]) -> bool:
+    """Add one row per file for this build, unless the last build of the same day had the same counts. True if added.
+
+    After a gap of more than a day, the latest counts are first repeated on the day before, as in `append`."""
+    if not words:
+        return False
+    rows = read(path)
+    new = [{"timestamp": timestamp, "file": name, "words": n} for name, n in words.items()]
+    if rows:
+        try:
+            latest_time = max(r["timestamp"] for r in rows)
+            latest = [r for r in rows if r["timestamp"] == latest_time]
+            if latest_time[:10] == timestamp[:10] and (
+                    {r["file"]: r["words"] for r in latest} == {name: str(n) for name, n in words.items()}):
+                return False
+            day_before = date.fromisoformat(timestamp[:10]) - timedelta(days=1)
+            if date.fromisoformat(latest_time[:10]) < day_before:
+                new[:0] = [{**{k: r[k] for k in FILE_FIELDS}, "timestamp": day_before.isoformat()} for r in latest]
+        except (KeyError, TypeError, ValueError):
+            pass                                # a malformed row: log this build as it is
+    _write(path, FILE_FIELDS, new, header=not rows)
+    return True
 
 
 def append(path: Path, row: dict) -> bool:
@@ -37,12 +71,7 @@ def append(path: Path, row: dict) -> bool:
         except (KeyError, TypeError, ValueError):
             pass                                # a malformed row; `daily` reports it
     new.append(row)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", newline="") as f:
-        writer = csv.DictWriter(f, FIELDS)
-        if not rows:
-            writer.writeheader()
-        writer.writerows(new)
+    _write(path, FIELDS, new, header=not rows)
     return True
 
 

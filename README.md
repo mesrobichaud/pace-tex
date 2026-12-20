@@ -142,6 +142,11 @@ The log has one row per build (`timestamp, commit, words, pages`). `commit` is t
 are uncommitted changes. A rebuild that changes nothing isn't logged again. The plot shows the last build of
 each day. 
 
+A second log, `progress/files.csv` (`files_csv` in `[output]`), has the words in each counted file: one row per
+file per build (`timestamp, file, words`), with the same timestamp as the build's row in `progress.csv`. These are
+the files `tex-pace status` lists: those matched by `include` and the files they `\input` / `\include`, less
+`exclude`. 
+
 To backfill earlier progress, add rows to the CSV in any order, with the date as `YYYY-MM-DD` (a time is optional)
 and the commit and pages left empty if you don't know them:
 

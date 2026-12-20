@@ -34,6 +34,7 @@ end_bookmarks = []             # stop before the bookmark with this title, e.g. 
 
 [output]
 csv = "progress/progress.csv"
+files_csv = "progress/files.csv"   # words in each counted file, per build
 plot = "progress/progress.png"
 
 [goal]                         # optional
@@ -61,6 +62,7 @@ class Config:
     start_label: str
     end_bookmarks: list[str]
     csv: Path
+    files_csv: Path
     plot: Path
     goal_words: int | None
     goal_pages: int | None
@@ -132,6 +134,7 @@ def load(start: Path) -> Config:
         start_label=get("pages", "start_label", str, ""),
         end_bookmarks=get("pages", "end_bookmarks", list, []),
         csv=root / get("output", "csv", str, "progress/progress.csv"),
+        files_csv=root / get("output", "files_csv", str, "progress/files.csv"),
         plot=root / get("output", "plot", str, "progress/progress.png"),
         goal_words=get("goal", "words", int, None),
         goal_pages=get("goal", "pages", int, None),

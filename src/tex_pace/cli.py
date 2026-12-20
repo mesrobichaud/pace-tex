@@ -64,9 +64,10 @@ def cmd_log(args):
         cfg = load(args.project)
         words, pages = measure(cfg, args.pdf)
         total = sum(words.values())
-        history.append(cfg.csv, {"timestamp": datetime.now().isoformat(timespec="seconds"),
-                                 "commit": git_commit(cfg.root), "words": total,
+        timestamp = datetime.now().isoformat(timespec="seconds")
+        history.append(cfg.csv, {"timestamp": timestamp, "commit": git_commit(cfg.root), "words": total,
                                  "pages": "" if pages is None else pages})
+        history.append_files(cfg.files_csv, timestamp, words)
         print(f"tex-pace: {'; '.join(progress_lines(cfg, total, pages))}")
         if args.plot:
             history.plot(cfg)
