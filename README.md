@@ -165,10 +165,11 @@ Then run `tex-pace plot` (or build with `--plot`) to redraw the plot.
 - **The latest counts**: words, the change since the previous day logged, pages, and with a goal and date set, the
   words per day still needed.
 - **Total words over time**, the area under the line split by chapter.
-- **One strip per chapter**, shaded on each day the chapter changed: darker for more words added or removed.
+- **One strip per chapter**, shaded on each day the chapter changed: blue where it gained words, red where it lost
+  them (e.g. text moved to another chapter), darker for more words.
 
 The chapter split comes from `progress/files.csv`, so it starts on the first build logged with per-file counts;
-before that the area is plain gray. By default each file the main file includes is a chapter, together with the
+before that the area is plain light blue. By default each file the main file includes is a chapter, together with the
 files it includes, named by its first `\chapter{...}` title (or else its file name); the main file's own text is a
 chapter of its own. To group files differently, name the chapters in `tex-pace.toml`, each with the files that belong
 to it (patterns as in `exclude`):

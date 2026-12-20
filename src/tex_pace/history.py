@@ -115,7 +115,8 @@ CHAPTER_COLORS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a1
 OTHER, OTHER_COLOR = "Other", "#a8a196"
 PASTEL = 0.38                   # share of the chapter color in its fill (the rest is white)
 BINS = (1, 150, 350, 600, 900)  # words changed in a day, for the strip shades
-SHADES = ("#b6d5f8", "#84b9f3", "#519ced", "#2370cd", "#0f4a96")   # light to dark blue, one per bin
+SHADES = ("#b6d5f8", "#84b9f3", "#519ced", "#2370cd", "#0f4a96")   # words added: light to dark blue, one per bin
+CUT_SHADES = ("#f9cccc", "#f3a1a1", "#ec6f70", "#d23a3b", "#9e2425")   # words removed: the same steps in red
 
 
 def _pastel(color: str) -> str:
@@ -279,9 +280,9 @@ def plot(cfg: Config):
             for r, (chapter, color, words) in enumerate(series):
                 ax.add_patch(Rectangle((xs[0] - 0.5, r + 0.18), xs[-1] - xs[0] + 1, 0.64, color=LANE, linewidth=0))
                 for j in range(1, len(words)):
-                    change = abs(words[j] - words[j - 1])
-                    if change >= BINS[0]:
-                        shade = SHADES[sum(change >= b for b in BINS) - 1]
+                    change = words[j] - words[j - 1]
+                    if abs(change) >= BINS[0]:
+                        shade = (SHADES if change > 0 else CUT_SHADES)[sum(abs(change) >= b for b in BINS) - 1]
                         ax.add_patch(Rectangle((fx[j] - 0.42, r + 0.18), 0.84, 0.64, facecolor=shade, linewidth=0))
                 ax.add_patch(Rectangle((PAD / W, r + 0.3), 0.1 / W, 0.4, transform=rows, color=_pastel(color),
                                        clip_on=False))
@@ -291,7 +292,6 @@ def plot(cfg: Config):
                         color=MUTED, va="center", ha="right")
             y = strips_top - 0.16
             fig_text(PAD, y, "BY CHAPTER", family="monospace", fontsize=6.5)
-            fig_text(L, y, "shade = words changed that day", fontsize=7)
             key = W - R - len(SHADES) * 0.12 - 0.3
             fig_text(key - 0.05, y, "LESS", family="monospace", fontsize=6, ha="right")
             for i, shade in enumerate(SHADES):
