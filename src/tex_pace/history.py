@@ -104,16 +104,18 @@ def daily_files(rows: list[dict]) -> dict[str, dict[str, int]]:
     return {time[:10]: words for time, words in sorted(builds.items())}
 
 
-# The plot's style: warm graphite ink and hairlines, pastel chapter fills, monospace numbers and uppercase labels.
+# The plot's style: a blue total line and strips, pastel chapter fills, warm text and hairlines, monospace numbers
+# and uppercase labels.
 INK, MUTED = "#1c1b19", "#686359"
+BLUE = "#257de0"
 GRID = "#e5e4e3"
 LANE = "#f1f0ef"                # an empty chapter strip
-WASH = "#ebe9e5"                # under the total where there are no per-chapter counts
+WASH = "#e9f2fc"                # under the total where there are no per-chapter counts (the blue at 10%)
 CHAPTER_COLORS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
 OTHER, OTHER_COLOR = "Other", "#a8a196"
 PASTEL = 0.38                   # share of the chapter color in its fill (the rest is white)
 BINS = (1, 150, 350, 600, 900)  # words changed in a day, for the strip shades
-SHADES = (0.22, 0.4, 0.58, 0.78, 1.0)
+SHADES = ("#b6d5f8", "#84b9f3", "#519ced", "#2370cd", "#0f4a96")   # light to dark blue, one per bin
 
 
 def _pastel(color: str) -> str:
@@ -248,8 +250,8 @@ def plot(cfg: Config):
                 if i < len(series) - 1:
                     ax.plot(fx, top, color="white", linewidth=0.7, zorder=2.5)
                 base = top
-        ax.plot(xs, ys, color=INK, linewidth=1.8, solid_capstyle="round", solid_joinstyle="round", zorder=3)
-        ax.plot(xs[-1], ys[-1], "o", color=INK, markersize=5.5, markeredgecolor="white", markeredgewidth=1.4,
+        ax.plot(xs, ys, color=BLUE, linewidth=1.8, solid_capstyle="round", solid_joinstyle="round", zorder=3)
+        ax.plot(xs[-1], ys[-1], "o", color=BLUE, markersize=5.5, markeredgecolor="white", markeredgewidth=1.4,
                 clip_on=False, zorder=4)
         peak = max(max(ys), 1)
         step = next(s * 10 ** e for e in range(9) for s in (1, 2, 5) if s * 10 ** e >= peak / 4)
@@ -279,9 +281,8 @@ def plot(cfg: Config):
                 for j in range(1, len(words)):
                     change = abs(words[j] - words[j - 1])
                     if change >= BINS[0]:
-                        alpha = SHADES[sum(change >= b for b in BINS) - 1]
-                        ax.add_patch(Rectangle((fx[j] - 0.42, r + 0.18), 0.84, 0.64, facecolor=INK, alpha=alpha,
-                                               linewidth=0))
+                        shade = SHADES[sum(change >= b for b in BINS) - 1]
+                        ax.add_patch(Rectangle((fx[j] - 0.42, r + 0.18), 0.84, 0.64, facecolor=shade, linewidth=0))
                 ax.add_patch(Rectangle((PAD / W, r + 0.3), 0.1 / W, 0.4, transform=rows, color=_pastel(color),
                                        clip_on=False))
                 short = chapter if len(chapter) <= 16 else chapter[:14].rstrip() + "…"
@@ -293,9 +294,9 @@ def plot(cfg: Config):
             fig_text(L, y, "shade = words changed that day", fontsize=7)
             key = W - R - len(SHADES) * 0.12 - 0.3
             fig_text(key - 0.05, y, "LESS", family="monospace", fontsize=6, ha="right")
-            for i, alpha in enumerate(SHADES):
+            for i, shade in enumerate(SHADES):
                 fig.patches.append(Rectangle(((key + i * 0.12) / W, 1 - (y + 0.01) / H), 0.1 / W, 0.1 / H,
-                                             transform=fig.transFigure, facecolor=INK, alpha=alpha, linewidth=0))
+                                             transform=fig.transFigure, facecolor=shade, linewidth=0))
             fig_text(key + len(SHADES) * 0.12 + 0.03, y, "MORE", family="monospace", fontsize=6)
             charts.append(ax)
 
