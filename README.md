@@ -1,13 +1,18 @@
 # tex-pace
 
-It would be almost unthinkable to write something important in your browser on some website, fully online, with no real ownership or control over your own creative work. 
+#### PREAMBLE
 
-Writing locally with VSCodium/VSCode using the [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) is a nice alternative. It offers the flexibility of working offline while still being able to sync with (git-enabled) cloud-based LaTeX editors. This latter point can be necessary for shared projects. 
+It would be almost unthinkable to write something of any importance on a website, fully online, with no real ownership or control. Your own creative work...
 
-The aim of this project is to help track the progress of my writing. It's a Python package, not a plugin, and can be integrated with LaTeX Workshop. Whether you haven't started or are far into the writing process, progress tracking can still work retrospectively given the existence of some form of git tracking on your LaTex files. 
+Writing locally with _e.g._, VSCodium/VSCode & [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) is a better option. It offers the flexibility of working offline while still being able to sync with (git-enabled) cloud-based LaTeX editors. This latter point is often necessary for shared projects. 
 
-Operationally, each time LaTeX Workshop (VSCodium/VSCode) builds your PDF, tex-pace can count the number of words and pages and add them to a CSV log. A plot shows the progress over time, and on which days each chapter was worked on
-(see [The plot](#the-plot)). 
+#### OVERVIEW
+
+The aim of this project is only to help you track writing progress, nothing more. You will have to do the writing. If you've already outsourced your writing to a machine, I cannot help you. 
+
+It's a Python package (not a VSCode plugin), but can be integrated with LaTeX Workshop. If you are already far into the writing process that might be OK. This is designed to populate a progress log retroactively, given that some form of git tracking was present on your LaTex files. In line with the overall goal of keeping your writing yours, the package runs entirely on your computer. 
+
+Operationally, each time LaTeX Workshop (VSCodium/VSCode) builds your PDF, tex-pace is run and the number of words and pages are added locally to a log file. Using the log, a plot is rendered showing progress over time.
 
 <p align="center">
   <img src="examples/progress.png" width="450" alt="The tex-pace plot: latest counts and goal pace, total words split by chapter, and a strip per chapter for the days it changed">
@@ -39,7 +44,7 @@ With TinyTeX or other minimal installs: it needs to be added it with `tlmgr inst
 pip install git+https://github.com/mesrobichaud/tex-pace
 ```
 
-The LaTeX Workshop recipe calls it by its full path, so if it's installed in an environment that env doesn't need to be active in VSCodium.
+The LaTeX Workshop recipe calls it by its full path, so if it's installed in an environment, that env doesn't need to be active in VSCodium.
 
 ## Set up with an existing LaTeX project
 
