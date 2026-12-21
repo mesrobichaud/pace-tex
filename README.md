@@ -2,7 +2,7 @@
 
 #### PREAMBLE
 
-It would be almost unthinkable to write something of any importance on a website, fully online, with no real ownership or control. Your own creative work...
+It would be almost unthinkable to write something of any importance on a website, fully online, with no real ownership or control over your own creative work.
 
 Writing locally with _e.g._, VSCodium/VSCode & [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) is a better option. It offers the flexibility of working offline while still being able to sync with (git-enabled) cloud-based LaTeX editors. This latter point is often necessary for shared projects. 
 
