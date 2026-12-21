@@ -258,7 +258,7 @@ def plot(cfg: Config):
         ax.plot(xs[-1], ys[-1], "o", color=BLUE, markersize=5.5, markeredgecolor="white", markeredgewidth=1.4,
                 clip_on=False, zorder=4)
         peak = max(max(ys), 1)
-        step = next(s * 10 ** e for e in range(9) for s in (1, 2, 5) if s * 10 ** e >= peak / 4)
+        step = next(s * 10 ** e for e in range(9) for s in (1, 2, 5) if s * 10 ** e >= peak / 5)
         ax.set_ylim(0, -(-peak * 1.08 // step) * step)
         ticks = [step * k for k in range(1, int(ax.get_ylim()[1] // step) + 1)]
         ax.set_yticks(ticks)
