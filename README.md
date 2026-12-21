@@ -1,16 +1,16 @@
 # tex-pace
 
-If you're like me it would be unthinkable to write something important in your browser on some website, fully online, with no real ownership or control over your own creative work. 
+It would be almost unthinkable to write something important in your browser on some website, fully online, with no real ownership or control over your own creative work. 
 
-Writing locally with VSCodium/VSCode using the [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) provides a nice alternative. This option offers the flexibility of working offline while still being able to sync with (git-enabled) cloud-based LaTeX editors. This latter point can be necessary for shared projects. 
+Writing locally with VSCodium/VSCode using the [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) is a nice alternative. It offers the flexibility of working offline while still being able to sync with (git-enabled) cloud-based LaTeX editors. This latter point can be necessary for shared projects. 
 
-The aim of this project is to help track the progress of your writing. This is a Python package, not a plugin, and can be integrated with LaTeX Workshop. Whether you haven't started or are far into the writing process, progress tracking can still work retrospectively given the existence of some form of git tracking on your LaTex files. 
+The aim of this project is to help track the progress of my writing. It's a Python package, not a plugin, and can be integrated with LaTeX Workshop. Whether you haven't started or are far into the writing process, progress tracking can still work retrospectively given the existence of some form of git tracking on your LaTex files. 
 
 Operationally, each time LaTeX Workshop (VSCodium/VSCode) builds your PDF, tex-pace can count the number of words and pages and add them to a CSV log. A plot shows the progress over time, and on which days each chapter was worked on
 (see [The plot](#the-plot)). 
 
 <p align="center">
-  <img src="examples/progress.png" width="600" alt="The tex-pace plot: latest counts and goal pace, total words split by chapter, and a strip per chapter for the days it changed">
+  <img src="examples/progress.png" width="450" alt="The tex-pace plot: latest counts and goal pace, total words split by chapter, and a strip per chapter for the days it changed">
 </p>
 
 - **Words**: body text counted by [TeXcount](https://app.uio.no/ifi/texcount/), in the files you choose (and the
