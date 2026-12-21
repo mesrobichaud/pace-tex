@@ -9,7 +9,9 @@ The aim of this project is to help track the progress of your writing. This is a
 Operationally, each time LaTeX Workshop (VSCodium/VSCode) builds your PDF, tex-pace can count the number of words and pages and add them to a CSV log. A plot shows the progress over time, and on which days each chapter was worked on
 (see [The plot](#the-plot)). 
 
-<img src="examples/progress.png" width="600" alt="The tex-pace plot: latest counts and goal pace, total words split by chapter, and a strip per chapter for the days it changed">
+<p align="center">
+  <img src="examples/progress.png" width="600" alt="The tex-pace plot: latest counts and goal pace, total words split by chapter, and a strip per chapter for the days it changed">
+</p>
 
 - **Words**: body text counted by [TeXcount](https://app.uio.no/ifi/texcount/), in the files you choose (and the
   files they `\input` / `\include`). Headings, captions, maths and the bibliography are not counted by default.
