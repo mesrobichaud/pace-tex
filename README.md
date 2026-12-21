@@ -1,8 +1,10 @@
 # tex-pace
 
-VSCodium and the [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) provide convenience for writing in LaTeX. For shared projects VSCodium offers the flexibility of working offline with syncing to e.g., OverLeaf using git-integration. This Python package installs separately and integrates with LaTeX Workshop to track the progress of your writing. 
+If you're like me it would be unthinkable to write something important in your browser on some website, fully online, with no real ownership or control over your own creative work. Writing locally with VSCodium/VSCode using, e.g., the [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop), provides a nice alternative. This option offers the flexibility of working offline with syncing to e.g., OverLeaf using their git-integration, which can be necessary for shared projects. 
 
-Each time LaTeX Workshop (VSCodium/VSCode) builds the PDF, tex-pace counts the number of words and pages in the PDF and adds them to a CSV log. A plot shows the progress over time, and on which days each chapter was worked on
+The purpose of this project is simply to help you track the progress of your writing. It's a Python package which installs separately and integrates with LaTeX Workshop. Whether you haven't started or are far into the writing process, this progress tracking can still work retrospectively given the existence of some form of git tracking on your LaTex files. 
+
+Operationally, each time LaTeX Workshop (VSCodium/VSCode) builds your PDF, tex-pace counts the number of words and pages and adds them to a CSV log. A plot shows the progress over time, and on which days each chapter was worked on
 (see [The plot](#the-plot)). 
 
 - **Words**: body text counted by [TeXcount](https://app.uio.no/ifi/texcount/), in the files you choose (and the
