@@ -1,4 +1,4 @@
-"""Command line interface: tex-pace init | log | status | plot."""
+"""Command line interface: pacetex init | log | status | plot."""
 from __future__ import annotations
 
 import argparse
@@ -15,11 +15,11 @@ from .count import COMMENT_RE, CountError, collect_files, count_pages, count_wor
 
 
 def warn(message):
-    print(f"tex-pace: warning: {message}", file=sys.stderr)
+    print(f"pacetex: warning: {message}", file=sys.stderr)
 
 
 def die(message):
-    print(f"tex-pace: error: {message}", file=sys.stderr)
+    print(f"pacetex: error: {message}", file=sys.stderr)
     sys.exit(1)
 
 
@@ -68,7 +68,7 @@ def cmd_log(args):
         history.append(cfg.csv, {"timestamp": timestamp, "commit": git_commit(cfg.root), "words": total,
                                  "pages": "" if pages is None else pages})
         history.append_files(cfg.files_csv, timestamp, words)
-        print(f"tex-pace: {'; '.join(progress_lines(cfg, total, pages))}")
+        print(f"pacetex: {'; '.join(progress_lines(cfg, total, pages))}")
         if args.plot:
             history.plot(cfg)
     except (ConfigError, CountError, history.LogError, OSError) as e:
@@ -101,12 +101,12 @@ def cmd_plot(args):
     except ConfigError as e:
         die(e)
     if not history.read(cfg.csv):
-        die(f"nothing logged yet in {cfg.rel(cfg.csv)} (run `tex-pace log` or build with the recipe)")
+        die(f"nothing logged yet in {cfg.rel(cfg.csv)} (run `pacetex log` or build with the recipe)")
     try:
         history.plot(cfg)
     except history.LogError as e:
         die(f"{cfg.rel(cfg.csv)}: {e}")
-    print(f"tex-pace: wrote {cfg.rel(cfg.plot)}")
+    print(f"pacetex: wrote {cfg.rel(cfg.plot)}")
 
 
 def find_main(root: Path) -> str | None:
@@ -134,13 +134,13 @@ def cmd_init(args):
     goal_date = dt.date.today().replace(year=dt.date.today().year + 1, day=1).isoformat()
     path.write_text(TEMPLATE.format(include=f'include = ["{main}"]',
                                     pdf=f'pdf = "{Path(main).with_suffix(".pdf").as_posix()}"', goal_date=goal_date))
-    print(f"tex-pace: wrote {path} (counting {main} and the files it includes)")
-    print("Next: check the include/exclude lists, then run `tex-pace status`. To log every build, add the LaTeX")
-    print("Workshop recipe from examples/latex-workshop-settings.json in the tex-pace repository (see its README).")
-    scripts = Path(sys.executable).parent       # where pip put the tex-pace command
-    for script in (scripts / "tex-pace", scripts / "tex-pace.exe"):
+    print(f"pacetex: wrote {path} (counting {main} and the files it includes)")
+    print("Next: check the include/exclude lists, then run `pacetex status`. To log every build, add the LaTeX")
+    print("Workshop recipe from examples/latex-workshop-settings.json in the PaceTex repository (see its README).")
+    scripts = Path(sys.executable).parent       # where pip put the pacetex command
+    for script in (scripts / "pacetex", scripts / "pacetex.exe"):
         if script.is_file():
-            print(f"In it, replace /path/to/tex-pace with {script}")
+            print(f"In it, replace /path/to/pacetex with {script}")
 
 
 def main(argv=None):
@@ -150,7 +150,7 @@ def main(argv=None):
     pdf = argparse.ArgumentParser(add_help=False)
     pdf.add_argument("--pdf", type=lambda p: Path(p).resolve(), help="compiled PDF (default: `pdf` in the config)")
 
-    parser = argparse.ArgumentParser(prog="tex-pace", description="Log LaTeX word and page counts on every build, and plot them over time.")
+    parser = argparse.ArgumentParser(prog="pacetex", description="Log LaTeX word and page counts on every build, and plot them over time.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 

@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tex-pace"
+name = "pacetex"
 version = "0.1.0"
 description = "Log LaTeX word and page counts on every LaTeX Workshop build, and plot them over time."
 readme = "README.md"
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-tex-pace = "tex_pace.cli:main"
+pacetex = "pacetex.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

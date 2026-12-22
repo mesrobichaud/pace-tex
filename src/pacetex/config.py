@@ -1,4 +1,4 @@
-"""Find and read a project's tex-pace.toml."""
+"""Find and read a project's pacetex.toml."""
 from __future__ import annotations
 
 import datetime as dt
@@ -12,10 +12,11 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-CONFIG_NAME = "tex-pace.toml"
+CONFIG_NAME = "pacetex.toml"
+OLD_CONFIG_NAME = "tex-pace.toml"    # the name before the project was renamed PaceTex; still read
 
 TEMPLATE = """\
-# tex-pace configuration. Paths are relative to this file. See the tex-pace README for details and examples.
+# PaceTex configuration. Paths are relative to this file. See the PaceTex README for details and examples.
 
 title = ""                     # optional: shown at the top of the plot, e.g. "PhD thesis"
 {include:<31}# files to count (globs allowed); the files they \\input or \\include are counted too
@@ -109,18 +110,19 @@ def _matches(rel: str, patterns: list[str]) -> bool:
 
 
 def find(start: Path) -> Path | None:
-    """The nearest tex-pace.toml in `start` or one of its parents."""
+    """The nearest pacetex.toml (or tex-pace.toml, its old name) in `start` or one of its parents."""
     start = start.resolve()
     for folder in (start, *start.parents):
-        if (folder / CONFIG_NAME).is_file():
-            return folder / CONFIG_NAME
+        for name in (CONFIG_NAME, OLD_CONFIG_NAME):
+            if (folder / name).is_file():
+                return folder / name
     return None
 
 
 def load(start: Path) -> Config:
     path = find(start)
     if path is None:
-        raise ConfigError(f"no {CONFIG_NAME} in {start.resolve()} or its parents (create one with `tex-pace init`)")
+        raise ConfigError(f"no {CONFIG_NAME} in {start.resolve()} or its parents (create one with `pacetex init`)")
     try:
         with open(path, "rb") as f:
             data = tomllib.load(f)

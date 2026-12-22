@@ -1,21 +1,21 @@
-# tex-pace
+# PaceTex
 
 #### PREAMBLE
 
-It would be almost unthinkable to write something of any importance on a website, fully online, with no real ownership or control over your own creative work.
+If you're reading this you likely want real ownership and control over your creative work rather than having some "website" make LaTex "easy" for you. 
 
-Writing locally with _e.g._, VSCodium/VSCode & [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) is a better option. It offers the flexibility of working offline while still being able to sync with (git-enabled) cloud-based LaTeX editors. This latter point is often necessary for shared projects. 
+Writing locally with VSCodium/VSCode/The [LaTex Workshop Extension](https://github.com/James-Yu/LaTeX-Workshop) is preferable to having some website host your writing projects, offering the flexibility of working offline while still being able to sync with (git-enabled) cloud-based LaTeX editors. This latter point is often necessary for shared projects. 
 
 #### OVERVIEW
 
-The aim of this project is only to help you track writing progress, nothing more. You will have to do the writing. If you've already outsourced your writing to a machine, I cannot help you. 
+This project aims to help you track writing progress. You will have to do the writing. If you've already outsourced your writing to a machine, this may not help you. 
 
-It's a Python package (not a VSCode plugin), but can be integrated with LaTeX Workshop. If you are already far into the writing process that might be OK. This is designed to populate a progress log retroactively, given that some form of git tracking was present on your LaTex files. In line with the overall goal of keeping your writing yours, the package runs entirely on your computer. 
+While PaceTex is not a VSCode plugin, it can be integrated with LaTeX Workshop. If you are already far into the writing process that might be OK; it is designed to populate a progress log retroactively given some form of git tracking was present on your LaTex files. In line with the overall goal of keeping your writing yours, the package runs entirely on your computer. 
 
-Operationally, each time LaTeX Workshop (VSCodium/VSCode) builds your PDF, tex-pace is run and the number of words and pages are added locally to a log file. Using the log, a plot is rendered showing progress over time.
+Operationally, each time LaTeX Workshop (VSCodium/VSCode) builds your PDF, PaceTex is run and the number of words and pages are added locally to a log file. 
 
 <p align="center">
-  <img src="examples/progress.png" width="450" alt="The tex-pace plot: latest counts and goal pace, total words split by chapter, and a strip per chapter for the days it changed">
+  <img src="examples/progress.png" width="450" alt="The PaceTex plot: latest counts and goal pace, total words split by chapter, and a strip per chapter for the days it changed">
 </p>
 
 - **Words**: body text counted by [TeXcount](https://app.uio.no/ifi/texcount/), in the files you choose (and the
@@ -25,7 +25,7 @@ Operationally, each time LaTeX Workshop (VSCodium/VSCode) builds your PDF, tex-p
 - **Goals** (optional): a target word or page count, and a date, give the words per day still needed.
 
 ```
-$ tex-pace status
+$ pacetex status
   main.tex                       312
   chapters/introduction.tex    3,412
   chapters/methods.tex         5,208
@@ -37,11 +37,11 @@ $ tex-pace status
 ## Install
 
 You need Python 3.9 or newer, and `texcount`. 
-With TinyTeX or other minimal installs: it needs to be added it with `tlmgr install texcount`. `texcount` comes with the full TeX Live, MacTeX and MiKTeX distributions.
+With TinyTeX or other minimal installs: it needs to be added with `tlmgr install texcount`. `texcount` comes with the full TeX Live, MacTeX and MiKTeX distributions.
 
 
 ```sh
-pip install git+https://github.com/mesrobichaud/tex-pace
+pip install git+https://github.com/mesrobichaud/PaceTex
 ```
 
 The LaTeX Workshop recipe calls it by its full path, so if it's installed in an environment, that env doesn't need to be active in VSCodium.
@@ -53,13 +53,13 @@ The LaTeX Workshop recipe calls it by its full path, so if it's installed in an 
 In the project folder (where the main `.tex` file is):
 
 ```sh
-tex-pace init      # writes tex-pace.toml, counting the main .tex file and everything it includes
-tex-pace status    # check which files are counted
+pacetex init      # writes pacetex.toml, counting the main .tex file and everything it includes
+pacetex status    # check which files are counted
 ```
 
 ### 2. Configure
 
-Next, modify `tex-pace.toml` as needed. After `tex-pace init` it will be in located in the project folder, and the paths it specifies are relative.
+Next, modify `pacetex.toml` as needed. After `pacetex init` it will be in located in the project folder, and the paths it specifies are relative.
 
 ```toml
 title = "PhD thesis"            # optional: shown at the top of the plot
@@ -116,11 +116,11 @@ The bibliography only gets a bookmark if it is in the table of contents:
 Its title is "Bibliography" in the `book` and `report` classes and "References" in `article`, unless you change it.
 
 ### 3. Add LaTeX Workshop recipe
-LaTeX Workshop needs a modified recipe to run `tex-pace` with each build: 
-- [`examples/latex-workshop-settings.json`](examples/latex-workshop-settings.json) has a recipe that runs latexmk and then `tex-pace log`
+LaTeX Workshop needs a modified recipe to run `pacetex` with each build: 
+- [`examples/latex-workshop-settings.json`](examples/latex-workshop-settings.json) has a recipe that runs latexmk and then `pacetex log`
 - Copy its contents to `settings.json` in VSCodium
-- Replace `/path/to/tex-pace` with the full path of your installed `tex-pace`, which `tex-pace init` prints
-  - Use `which tex-pace` (`where tex-pace` on Windows) (`tex-pace init` prints it as well)
+- Replace `/path/to/pacetex` with the full path of your installed `pacetex`, which `pacetex init` prints
+  - Use `which pacetex` (`where pacetex` on Windows) (`pacetex init` prints it as well)
 
 Put it in one of these places:
 
@@ -128,29 +128,29 @@ Put it in one of these places:
   window, which may be a parent of the LaTeX project; a `.vscode` folder further down is ignored. 
 - **A `.code-workspace` file**: inside its `"settings": { ... }` section.
 - **Every project**: your user settings (*Preferences: Open User Settings (JSON)*). These belong to the current
-  VSCodium profile. In a project without a `tex-pace.toml`, `tex-pace log` only prints a warning, so this is harmless.
+  VSCodium profile. In a project without a `pacetex.toml`, `pacetex log` only prints a warning, so this is harmless.
 
 If the file already has `latex-workshop.latex.tools` or `latex-workshop.latex.recipes`, merge the entries into those
 lists. These settings replace LaTeX Workshop's built-in tools and recipes, and the first recipe is the one used when
 you save. Change the latexmk arguments if you build differently (e.g. `-xelatex` or `-lualatex` instead of `-pdf`).
 
-To also redraw the plot after every build, add `"--plot"` to the end of the tex-pace `args`, and open
-`progress/progress.png` in a VSCodium tab: it refreshes when the image changes. Or run `tex-pace plot`
+To also redraw the plot after every build, add `"--plot"` to the end of the pacetex `args`, and open
+`progress/progress.png` in a VSCodium tab: it refreshes when the image changes. Or run `pacetex plot`
 whenever you want to see it.
 
 ## Commands
 
 | Command | |
 | --- | --- |
-| `tex-pace init` | create `tex-pace.toml` (`--main FILE` to choose the main file, `--force` to overwrite) |
-| `tex-pace status` | words per file, pages, and progress towards the goals, without logging |
-| `tex-pace log` | count and add a row to the log (`--plot` to redraw the plot, `--pdf FILE`) |
-| `tex-pace plot` | redraw the plot from the log |
+| `pacetex init` | create `pacetex.toml` (`--main FILE` to choose the main file, `--force` to overwrite) |
+| `pacetex status` | words per file, pages, and progress towards the goals, without logging |
+| `pacetex log` | count and add a row to the log (`--plot` to redraw the plot, `--pdf FILE`) |
+| `pacetex plot` | redraw the plot from the log |
 
-Every command takes `-C DIR` to run on the project in `DIR`; `tex-pace.toml` is looked for there and in its parent
-folders.
+Every command takes `-C DIR` to run on the project in `DIR`; `pacetex.toml` is looked for there and in its parent
+folders. (A `tex-pace.toml`, the name before the project was renamed PaceTex, is still read.)
 
-`tex-pace log` never fails the build: if counting goes wrong it prints a warning (shown in LaTeX Workshop's output)
+`pacetex log` never fails the build: if counting goes wrong it prints a warning (shown in LaTeX Workshop's output)
 and exits successfully, so the PDF viewer still refreshes. Use `--strict` to make errors fail instead.
 
 The log has one row per build (`timestamp, commit, words, pages`). `commit` is the short git hash, with `+` if there
@@ -159,7 +159,7 @@ each day.
 
 A second log, `progress/files.csv` (`files_csv` in `[output]`), has the words in each counted file: one row per
 file per build (`timestamp, file, words`), with the same timestamp as the build's row in `progress.csv`. These are
-the files `tex-pace status` lists: those matched by `include` and the files they `\input` / `\include`, less
+the files `pacetex status` lists: those matched by `include` and the files they `\input` / `\include`, less
 `exclude`. 
 
 To backfill earlier progress, add rows to the CSV in any order, with the date as `YYYY-MM-DD` (a time is optional)
@@ -170,7 +170,7 @@ and the commit and pages left empty if you don't know them:
 2026-09-15,,6900,
 ```
 
-Then run `tex-pace plot` (or build with `--plot`) to redraw the plot.
+Then run `pacetex plot` (or build with `--plot`) to redraw the plot.
 
 ## The plot
 
@@ -185,7 +185,7 @@ Then run `tex-pace plot` (or build with `--plot`) to redraw the plot.
 The chapter split comes from `progress/files.csv`, so it starts on the first build logged with per-file counts;
 before that the area is plain light blue. By default each file the main file includes is a chapter, together with the
 files it includes, named by its first `\chapter{...}` title (or else its file name); the main file's own text is a
-chapter of its own. To group files differently, name the chapters in `tex-pace.toml`, each with the files that belong
+chapter of its own. To group files differently, name the chapters in `pacetex.toml`, each with the files that belong
 to it (patterns as in `exclude`):
 
 ```toml

@@ -7,14 +7,14 @@
       "env": {}
     },
     {
-      "name": "tex-pace",
-      "command": "/path/to/tex-pace",
+      "name": "pacetex",
+      "command": "/path/to/pacetex",
       "args": ["log", "-C", "%DIR%", "--pdf", "%OUTDIR%/%DOCFILE%.pdf"],
       "env": {}
     }
   ],
   "latex-workshop.latex.recipes": [
-    { "name": "latexmk + tex-pace", "tools": ["latexmk", "tex-pace"] },
+    { "name": "latexmk + pacetex", "tools": ["latexmk", "pacetex"] },
     { "name": "latexmk", "tools": ["latexmk"] }
   ]
 }
