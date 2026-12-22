@@ -39,6 +39,20 @@ def add_rows(path: Path, fields: tuple[str, ...], rows: list[dict]):
         writer.writerows(rows)
 
 
+def prepend_rows(path: Path, fields: tuple[str, ...], rows: list[dict]):
+    """Write `rows` before the rows already in the CSV at `path` (rewritten with `fields`, e.g. to add a column). The
+    new file is written beside it, then moved over it, so an error leaves the log as it was."""
+    old = read(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w", newline="") as f:
+        writer = csv.DictWriter(f, fields, extrasaction="ignore", restval="")
+        writer.writeheader()
+        writer.writerows(rows)
+        writer.writerows(old)
+    tmp.replace(path)
+
+
 def file_rows(timestamp: str, counts: dict[str, list[tuple[str, int]]]) -> list[dict]:
     """Rows of the per-file log for one build: one per file and chapter (see count.count_chapters)."""
     return [{"timestamp": timestamp, "file": name, "chapter": title, "words": n}

@@ -1,4 +1,4 @@
-"""Command line interface: pacetex init | log | status | plot."""
+"""Command line interface: pacetex init | log | status | plot | backfill."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, history
+from . import __version__, backfill, history
 from .config import CONFIG_NAME, TEMPLATE, Config, ConfigError, load
 from .count import COMMENT_RE, CountError, collect_files, count_chapters, count_pages, git_commit
 
@@ -119,6 +119,43 @@ def cmd_plot(args):
     print(f"pacetex: wrote {cfg.rel(cfg.plot)}")
 
 
+def days_of(days: list[str]) -> str:
+    """E.g. "1 day (2026-01-05)", "3 days (2026-01-05 to 2026-01-20)"."""
+    span = days[0] if len(days) == 1 else f"{days[0]} to {days[-1]}"
+    return f"{len(days)} day{'s' * (len(days) != 1)} ({span})"
+
+
+def cmd_backfill(args):
+    try:
+        cfg = load(args.project)
+        result = backfill.run(cfg, since=args.since, totals_only=args.totals_only, dry_run=args.dry_run,
+                              progress=lambda n: n and print(f"pacetex: counting {n} day{'s' * (n != 1)} of git "
+                                                             f"history", file=sys.stderr))
+    except (ConfigError, backfill.BackfillError, history.LogError, OSError) as e:
+        die(e)
+    reasons: dict[str, list[str]] = {}
+    for commit, reason in result.skipped:
+        reasons.setdefault(reason, []).append(commit.day)
+    for reason, days in reasons.items():
+        warn(f"skipped {days_of(days)}: {reason}")
+    if not result.counted:
+        print("pacetex: nothing added" if result.skipped else
+              "pacetex: nothing to backfill: no commit changes a .tex file before the first day logged"
+              + (f" (and on or after {args.since})" if args.since else ""))
+        return
+    if args.dry_run:
+        for commit, words, total_row, file_rows in result.counted:
+            logs = " + ".join(name for name, added in (("totals", total_row), ("per file", file_rows)) if added)
+            print(f"  {commit.day}  {commit.short:<9}  {words:>8,}  {logs}")
+    added = [f"{n} rows to {cfg.rel(path)}" for n, path in ((result.total_rows, cfg.csv),
+                                                             (result.file_rows, cfg.files_csv)) if n]
+    print(f"pacetex: {'would add' if args.dry_run else 'added'} {' and '.join(added)}, from the commits of "
+          f"{days_of([commit.day for commit, *_ in result.counted])}")
+    if args.plot and not args.dry_run:
+        history.plot(cfg)
+        print(f"pacetex: wrote {cfg.rel(cfg.plot)}")
+
+
 def find_main(root: Path) -> str | None:
     """The .tex file in `root` with a \\documentclass (other than subfiles), preferring main.tex."""
     mains = []
@@ -179,6 +216,15 @@ def main(argv=None):
 
     p = sub.add_parser("plot", parents=[common], help="plot the logged counts over time")
     p.set_defaults(func=cmd_plot)
+
+    p = sub.add_parser("backfill", parents=[common],
+                       help="add the word counts of past days from the git history, before the first day logged")
+    p.add_argument("--totals-only", action="store_true",
+                   help="add only total words to the log, not words per file and chapter")
+    p.add_argument("--since", type=dt.date.fromisoformat, metavar="YYYY-MM-DD", help="skip commits before this day")
+    p.add_argument("--dry-run", action="store_true", help="list the days and counts, without writing the logs")
+    p.add_argument("--plot", action="store_true", help="also update the plot")
+    p.set_defaults(func=cmd_backfill)
 
     args = parser.parse_args(argv)
     args.func(args)

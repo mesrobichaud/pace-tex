@@ -152,6 +152,7 @@ whenever you want to see it.
 | `pacetex status` | words per file, pages, and progress towards the goals, without logging |
 | `pacetex log` | count and add a row to the log (`--plot` to redraw the plot, `--pdf FILE`) |
 | `pacetex plot` | redraw the plot from the log |
+| `pacetex backfill` | add the counts of earlier days from the git history (see [Earlier progress](#earlier-progress)) |
 
 Every command takes `-C DIR` to run on the project in `DIR`; `pacetex.toml` is looked for there and in its parent
 folders. (A `tex-pace.toml`, the name before the project was renamed PaceTex, is still read.)
@@ -170,7 +171,28 @@ build's row in `progress.csv`. `chapter` is the `\chapter{...}` title, or empty 
 `\include`, less `exclude`. A `files.csv` from an earlier version, without the `chapter` column, is converted on the
 next build.
 
-To backfill earlier progress, add rows to the CSV in any order, with the date as `YYYY-MM-DD` (a time is optional)
+### Earlier progress
+
+If the project is in a git repository, `pacetex backfill` counts the words as they were at the last commit of each
+day, from the first commit on, and adds them to the logs:
+
+```
+pacetex backfill --dry-run    # list the days and counts it would add
+pacetex backfill --plot       # add them, and redraw the plot
+```
+
+- Only days before the first day already in a log are added, so a build is never replaced and running it again adds
+  nothing. If `files.csv` starts later than `progress.csv` (it was added in a later version), the words per file and
+  chapter are added for the days before it.
+- Only commits that change a `.tex` file in the project folder count. A merged branch counts on the day of the merge.
+- The current `pacetex.toml` is used for every commit. A day where no file matches `include` (e.g. the main file
+  had another name) is skipped with a warning.
+- Pages are left empty: old commits aren't compiled.
+- `--totals-only` adds only total words to `progress.csv`; `--since YYYY-MM-DD` skips earlier commits.
+- Work that was never committed can't be counted, and a day's count is from that day's last commit: with
+  Overleaf's git sync, for example, a week of work pulled at once shows on the day it was pulled.
+
+Without git, add rows to `progress.csv` by hand, in any order, with the date as `YYYY-MM-DD` (a time is optional)
 and the commit and pages left empty if you don't know them:
 
 ```
@@ -194,8 +216,8 @@ The charts show the last 6 months up to the last build, starting from the counts
 `window` in `[plot]` to show a different length of time (`"8 weeks"`, `"1 year"`), or `"all"` for everything logged.
 The latest counts above the charts don't depend on it.
 
-The chapter split comes from `progress/files.csv`, so it starts on the first build logged with per-file counts;
-before that the area is plain light blue. By default:
+The chapter split comes from `progress/files.csv`, so it starts on the first day with per-file counts (logged by a
+build or by `pacetex backfill`); before that the area is plain light blue. By default:
 
 - Each file the main file includes is a chapter, together with the files it includes, named by its first
   `\chapter{...}` title (or else its file name). The main file's own text is a chapter of its own.
