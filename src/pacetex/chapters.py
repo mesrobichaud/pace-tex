@@ -1,23 +1,15 @@
 """Group the counted files into chapters, for the plot."""
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from .config import Config
-from .count import COMMENT_RE, collect_files
-
-CHAPTER_RE = re.compile(r"\\chapter\*?\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
+from .count import collect_files, first_chapter
 
 
 def _title(path: Path) -> str:
-    """The first \\chapter{...} title in the file, or else its name without .tex."""
-    try:
-        text = COMMENT_RE.sub("", path.read_text(encoding="utf-8", errors="replace"))
-    except OSError:
-        return path.stem
-    m = CHAPTER_RE.search(text)
-    return " ".join(m[1].split()) if m and m[1].strip() else path.stem
+    """The first \\chapter{...} title in the file as plain text (as texcount names it), or else its file name."""
+    return first_chapter(path) or path.stem
 
 
 def chapters(cfg: Config) -> tuple[list[str], dict[str, str]]:

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import __version__, history
 from .config import CONFIG_NAME, TEMPLATE, Config, ConfigError, load
-from .count import COMMENT_RE, CountError, collect_files, count_pages, count_words, git_commit
+from .count import COMMENT_RE, CountError, collect_files, count_chapters, count_pages, git_commit
 
 
 def warn(message):
@@ -23,18 +23,23 @@ def die(message):
     sys.exit(1)
 
 
-def measure(cfg: Config, pdf: Path | None) -> tuple[dict[str, int], int | None]:
-    """Words per file and the page count (None, with a warning, if the PDF can't be read)."""
+def measure(cfg: Config, pdf: Path | None) -> tuple[dict[str, list[tuple[str, int]]], int | None]:
+    """Words per file and chapter (see count.count_chapters), and the page count (None, with a warning, if the PDF
+    can't be read)."""
     files, warnings, _ = collect_files(cfg)
     for w in warnings:
         warn(w)
-    words = count_words(cfg, files)
+    chapters = count_chapters(cfg, files)
     try:
         pages = count_pages(cfg, pdf or cfg.pdf)
     except CountError as e:
         warn(e)
         pages = None
-    return words, pages
+    return chapters, pages
+
+
+def total(chapters: dict[str, list[tuple[str, int]]]) -> int:
+    return sum(n for file in chapters.values() for _, n in file)
 
 
 def progress_lines(cfg: Config, words: int, pages: int | None) -> list[str]:
@@ -62,13 +67,13 @@ def progress_lines(cfg: Config, words: int, pages: int | None) -> list[str]:
 def cmd_log(args):
     try:
         cfg = load(args.project)
-        words, pages = measure(cfg, args.pdf)
-        total = sum(words.values())
+        chapters, pages = measure(cfg, args.pdf)
+        words = total(chapters)
         timestamp = datetime.now().isoformat(timespec="seconds")
-        history.append(cfg.csv, {"timestamp": timestamp, "commit": git_commit(cfg.root), "words": total,
+        history.append(cfg.csv, {"timestamp": timestamp, "commit": git_commit(cfg.root), "words": words,
                                  "pages": "" if pages is None else pages})
-        history.append_files(cfg.files_csv, timestamp, words)
-        print(f"pacetex: {'; '.join(progress_lines(cfg, total, pages))}")
+        history.append_files(cfg.files_csv, timestamp, chapters)
+        print(f"pacetex: {'; '.join(progress_lines(cfg, words, pages))}")
         if args.plot:
             history.plot(cfg)
     except (ConfigError, CountError, history.LogError, OSError) as e:
@@ -83,12 +88,17 @@ def cmd_log(args):
 def cmd_status(args):
     try:
         cfg = load(args.project)
-        words, pages = measure(cfg, args.pdf)
-        lines = progress_lines(cfg, sum(words.values()), pages)
+        chapters, pages = measure(cfg, args.pdf)
+        lines = progress_lines(cfg, total(chapters), pages)
     except (ConfigError, CountError, history.LogError) as e:
         die(e)
-    width = max([len(name) for name in words] + [5])
-    for name, n in words.items():
+    rows = []                                   # a file, then its chapters if it holds more than one
+    for name, parts in chapters.items():
+        rows.append((name, sum(n for _, n in parts)))
+        if sum(1 for title, _ in parts if title) > 1:
+            rows += [(f"  {title or '(before the first chapter)'}", n) for title, n in parts]
+    width = max([len(name) for name, _ in rows] + [5])
+    for name, n in rows:
         print(f"  {name:<{width}}  {n:>8,}")
     print(f"  {'':<{width}}  {'-' * 8}")
     for line in lines:

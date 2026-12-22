@@ -8,7 +8,7 @@ from pathlib import Path
 from .config import Config
 
 FIELDS = ("timestamp", "commit", "words", "pages")
-FILE_FIELDS = ("timestamp", "file", "words")
+FILE_FIELDS = ("timestamp", "file", "chapter", "words")
 
 
 def read(path: Path) -> list[dict]:
@@ -18,36 +18,55 @@ def read(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def _write(path: Path, fields: tuple[str, ...], rows: list[dict], header: bool):
+def add_rows(path: Path, fields: tuple[str, ...], rows: list[dict]):
+    """Append `rows` to the CSV at `path`, writing the header first if the file is new or empty. A file written with
+    other columns (an older format) is first rewritten with `fields`, its rows keeping the values they have."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    header = None
+    if path.is_file():
+        with open(path, newline="") as f:
+            header = next(csv.reader(f), None)
+    if header and tuple(header) != fields:
+        old = read(path)
+        with open(path, "w", newline="") as f:
+            writer = csv.DictWriter(f, fields, extrasaction="ignore", restval="")
+            writer.writeheader()
+            writer.writerows(old)
     with open(path, "a", newline="") as f:
-        writer = csv.DictWriter(f, fields)
-        if header:
+        writer = csv.DictWriter(f, fields, extrasaction="ignore", restval="")
+        if not header:
             writer.writeheader()
         writer.writerows(rows)
 
 
-def append_files(path: Path, timestamp: str, words: dict[str, int]) -> bool:
-    """Add one row per file for this build, unless the last build of the same day had the same counts. True if added.
+def file_rows(timestamp: str, counts: dict[str, list[tuple[str, int]]]) -> list[dict]:
+    """Rows of the per-file log for one build: one per file and chapter (see count.count_chapters)."""
+    return [{"timestamp": timestamp, "file": name, "chapter": title, "words": n}
+            for name, chapters in counts.items() for title, n in chapters]
 
-    After a gap of more than a day, the latest counts are first repeated on the day before, as in `append`."""
-    if not words:
+
+def append_files(path: Path, timestamp: str, counts: dict[str, list[tuple[str, int]]]) -> bool:
+    """Add a row per file and chapter for this build, unless the last build of the same day had the same counts.
+    True if added. After a gap of more than a day, the latest counts are first repeated on the day before, as in
+    `append`."""
+    new = file_rows(timestamp, counts)
+    if not new:
         return False
     rows = read(path)
-    new = [{"timestamp": timestamp, "file": name, "words": n} for name, n in words.items()]
     if rows:
         try:
             latest_time = max(r["timestamp"] for r in rows)
             latest = [r for r in rows if r["timestamp"] == latest_time]
             if latest_time[:10] == timestamp[:10] and (
-                    {r["file"]: r["words"] for r in latest} == {name: str(n) for name, n in words.items()}):
+                    {(r["file"], r.get("chapter") or ""): r["words"] for r in latest}
+                    == {(r["file"], r["chapter"]): str(r["words"]) for r in new}):
                 return False
             day_before = date.fromisoformat(timestamp[:10]) - timedelta(days=1)
             if date.fromisoformat(latest_time[:10]) < day_before:
-                new[:0] = [{**{k: r[k] for k in FILE_FIELDS}, "timestamp": day_before.isoformat()} for r in latest]
+                new[:0] = [{**r, "timestamp": day_before.isoformat()} for r in latest]
         except (KeyError, TypeError, ValueError):
             pass                                # a malformed row: log this build as it is
-    _write(path, FILE_FIELDS, new, header=not rows)
+    add_rows(path, FILE_FIELDS, new)
     return True
 
 
@@ -71,7 +90,7 @@ def append(path: Path, row: dict) -> bool:
         except (KeyError, TypeError, ValueError):
             pass                                # a malformed row; `daily` reports it
     new.append(row)
-    _write(path, FIELDS, new, header=not rows)
+    add_rows(path, FIELDS, new)
     return True
 
 
@@ -91,16 +110,17 @@ def daily(rows: list[dict]) -> dict[str, dict]:
     return {row["timestamp"][:10]: row for row in sorted(rows, key=lambda row: row["timestamp"])}
 
 
-def daily_files(rows: list[dict]) -> dict[str, dict[str, int]]:
-    """Words per file in the last build of each day, keyed by date (YYYY-MM-DD), in date order."""
-    builds: dict[str, dict[str, int]] = {}
+def daily_files(rows: list[dict]) -> dict[str, dict[tuple[str, str], int]]:
+    """Words per (file, chapter title) in the last build of each day, keyed by date (YYYY-MM-DD), in date order.
+    Rows from before the chapter column existed have the title ""."""
+    builds: dict[str, dict[tuple[str, str], int]] = {}
     for line, row in enumerate(rows, start=2):
         try:
             datetime.fromisoformat(row["timestamp"])
-            builds.setdefault(row["timestamp"], {})[row["file"]] = int(row["words"])
+            builds.setdefault(row["timestamp"], {})[(row["file"], row.get("chapter") or "")] = int(row["words"])
         except (KeyError, TypeError, ValueError):
             raise LogError(f"can't read line {line} of the per-file log: {','.join(map(str, row.values()))!r} "
-                           f"(expected e.g. 2026-10-20T14:30:00,chapters/intro.tex,3412)") from None
+                           f"(expected e.g. 2026-10-20T14:30:00,chapters/intro.tex,Introduction,3412)") from None
     return {time[:10]: words for time, words in sorted(builds.items())}
 
 
@@ -136,32 +156,52 @@ def _fonts() -> tuple[list[str], list[str]]:
             pick(["SF Mono", "Menlo", "Consolas", "DejaVu Sans Mono"]))
 
 
-def chapter_series(cfg: Config) -> tuple[list[str], list[tuple[str, str, list[int]]]]:
-    """The days of the per-file log, and for each chapter in reading order (name, color, words on each of those
-    days). At most 8 chapters: past that, the last ones are shown as "Other", as are files no longer counted."""
+def chapter_series(cfg: Config, file_days: dict[str, dict[tuple[str, str], int]]
+                   ) -> list[tuple[str, str, list[int]]]:
+    """For each chapter in reading order: (name, color, words on each day of `file_days`). At most 8 chapters: past
+    that, the last ones are shown as "Other", as are files no longer counted. Empty if there is only one chapter.
+
+    A row of the per-file log is assigned to a chapter by, in order:
+    1. `[chapters]`, matching its file path, or else its \\chapter title;
+    2. its file, if the file holds at most one chapter today: the file's chapter in the include tree, named by its
+       current title (so a chapter renamed in its own file keeps its history);
+    3. its \\chapter title (chapters written in one file; a chapter file moved or renamed keeps its title);
+    4. text outside any \\chapter in a file of several chapters: a group named after the file;
+    5. "Other"."""
     from .chapters import chapters
 
-    file_days = daily_files(read(cfg.files_csv))
     if not file_days:
-        return [], []
-    order, of = chapters(cfg)
+        return []
+    _, of = chapters(cfg)
+    latest = file_days[list(file_days)[-1]]
+    titles_now: dict[str, list[str]] = {}
+    for f, title in latest:                     # in document order, as texcount listed them
+        titles_now.setdefault(f, []).append(title)
+    several = {f for f, titles in titles_now.items() if sum(1 for t in titles if t) > 1}
 
-    def name(f):
-        return of.get(f) or cfg.chapter_of(f) or OTHER
+    def name(f, title):
+        return (cfg.chapter_of(f) or (title and cfg.chapter_titled(title))
+                or (of[f] if f in of and f not in several else None)
+                or title or (Path(f).stem if f in of else None) or OTHER)
 
-    has_words = {name(f) for words in file_days.values() for f, n in words.items() if n}
-    names = [n for n in order if n in has_words]
-    names += sorted(has_words - set(names) - {OTHER})       # named in [chapters], but no longer counted
+    keys = {key for words in file_days.values() for key in words}
+    group = {key: name(*key) for key in keys}
+    has_words = {group[key] for words in file_days.values() for key, n in words.items() if n}
+    in_order = [group.get((f, t)) or name(f, t) for f in of for t in titles_now.get(f, [""])]
+    names = [n for n in dict.fromkeys(in_order) if n in has_words]
+    names += sorted(has_words - set(names) - {OTHER})       # no longer in the document
     if OTHER in has_words:
         names.append(OTHER)
+    if len(names) < 2:
+        return []
     if len(names) > len(CHAPTER_COLORS):
         names = names[:len(CHAPTER_COLORS) - 1] + [OTHER]
-    group = {f: (name(f) if name(f) in names else OTHER) for words in file_days.values() for f in words}
+    group = {key: (g if g in names else OTHER) for key, g in group.items()}
     series = []
     for i, chapter in enumerate(names):
-        words = [sum(n for f, n in file_days[day].items() if group[f] == chapter) for day in file_days]
+        words = [sum(n for key, n in file_days[day].items() if group[key] == chapter) for day in file_days]
         series.append((chapter, OTHER_COLOR if chapter == OTHER else CHAPTER_COLORS[i], words))
-    return list(file_days), series
+    return series
 
 
 def _tiles(cfg: Config, days: dict[str, dict]) -> list[tuple[str, str, str]]:
@@ -204,7 +244,8 @@ def plot(cfg: Config):
     days = daily(read(cfg.csv))
     if not days:
         return
-    file_days, series = chapter_series(cfg)
+    file_days = daily_files(read(cfg.files_csv))
+    series = chapter_series(cfg, file_days)
     sans, mono = _fonts()
 
     def num(day):

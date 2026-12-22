@@ -29,8 +29,11 @@ $ pacetex status
   main.tex                       312
   chapters/introduction.tex    3,412
   chapters/methods.tex         5,208
+  chapters/results.tex         4,180
+    Results                    2,940
+    Discussion                 1,240
                             --------
-  8,932 words (+412 today), goal 80,000: 71,068 to go, 205/day for 346 days
+  13,112 words (+412 today), goal 80,000: 66,888 to go, 194/day for 346 days
   41 pages (+2 today)
 ```
 
@@ -157,10 +160,12 @@ The log has one row per build (`timestamp, commit, words, pages`). `commit` is t
 are uncommitted changes. A rebuild that changes nothing isn't logged again. The plot shows the last build of
 each day. 
 
-A second log, `progress/files.csv` (`files_csv` in `[output]`), has the words in each counted file: one row per
-file per build (`timestamp, file, words`), with the same timestamp as the build's row in `progress.csv`. These are
-the files `pacetex status` lists: those matched by `include` and the files they `\input` / `\include`, less
-`exclude`. 
+A second log, `progress/files.csv` (`files_csv` in `[output]`), has the words in each counted file and chapter:
+one row per `\chapter` per file per build (`timestamp, file, chapter, words`), with the same timestamp as the
+build's row in `progress.csv`. `chapter` is the `\chapter{...}` title, or empty for the text before a file's first
+`\chapter`. The files are those `pacetex status` lists: those matched by `include` and the files they `\input` /
+`\include`, less `exclude`. A `files.csv` from an earlier version, without the `chapter` column, is converted on the
+next build.
 
 To backfill earlier progress, add rows to the CSV in any order, with the date as `YYYY-MM-DD` (a time is optional)
 and the commit and pages left empty if you don't know them:
@@ -183,18 +188,26 @@ Then run `pacetex plot` (or build with `--plot`) to redraw the plot.
   them (e.g. text moved to another chapter), darker for more words.
 
 The chapter split comes from `progress/files.csv`, so it starts on the first build logged with per-file counts;
-before that the area is plain light blue. By default each file the main file includes is a chapter, together with the
-files it includes, named by its first `\chapter{...}` title (or else its file name); the main file's own text is a
-chapter of its own. To group files differently, name the chapters in `pacetex.toml`, each with the files that belong
-to it (patterns as in `exclude`):
+before that the area is plain light blue. By default:
+
+- Each file the main file includes is a chapter, together with the files it includes, named by its first
+  `\chapter{...}` title (or else its file name). The main file's own text is a chapter of its own.
+- A file with several `\chapter`s (or a thesis written in one file) is split at each `\chapter`, and each part is
+  named by its title. Text before the file's first `\chapter` is named after the file.
+- A chapter renamed in its own file keeps its history, and so does a chapter file moved or renamed if its
+  `\chapter` title is unchanged. A chapter renamed inside a file of several chapters starts a new chapter; to join
+  the two, list both titles under one name in `[chapters]`.
+
+To group differently, name the chapters in `pacetex.toml`, each with the files or `\chapter` titles that belong to it
+(patterns as in `exclude`; a title is matched in full, with `*` and `?` as wildcards):
 
 ```toml
 [chapters]
 "Introduction" = ["chapters/intro*"]
-"Methods" = ["chapters/methods/*", "appendix-b"]
+"Methods" = ["chapters/methods/*", "appendix-b", "Experimental Setup", "Method*"]
 ```
 
-Files not listed keep their default chapter. Chapters are grouped when the plot is drawn, so a change here
+Anything not listed keeps its default chapter. Chapters are grouped when the plot is drawn, so a change here
 regroups every day already logged. Up to 8 chapters are shown; past that, the last ones are shown together as
 "Other", as are files that are no longer counted.
 

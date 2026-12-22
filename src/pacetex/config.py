@@ -99,6 +99,13 @@ class Config:
                 return name
         return None
 
+    def chapter_titled(self, title: str) -> str | None:
+        """The chapter `[chapters]` assigns a \\chapter{title} to, if any (e.g. an old title of a renamed chapter)."""
+        for name, patterns in self.chapters.items():
+            if any(fnmatch(title, pattern) for pattern in patterns):
+                return name
+        return None
+
 
 def _matches(rel: str, patterns: list[str]) -> bool:
     """A pattern without a "/" matches a file name in any folder; with one, the whole path. ".tex" is optional."""

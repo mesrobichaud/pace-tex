@@ -11,7 +11,10 @@ COMMENT_RE = re.compile(r"(?<!\\)%.*")
 INCLUDE_RE = re.compile(
     r"\\(?:(?P<cmd>input|include|subfileinclude|subfile)\s*\{(?P<file>[^}]*)\}"
     r"|(?P<imp>(?:sub)?(?:import|inputfrom|includefrom))\*?\s*\{(?P<dir>[^}]*)\}\s*\{(?P<ifile>[^}]*)\})")
-BRIEF_RE = re.compile(r"^(\d+)\+(\d+)\+(\d+) \(.*?\) File: (.*)$", re.M)
+CHAPTER_RE = re.compile(r"\\chapter\*?\s*(?:\[[^\]]*\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}")
+SUBCOUNT_RE = re.compile(r"^\s+(\d+)\+(\d+)\+(\d+) \([^)]*\) (.*)$")
+TOTAL_RE = re.compile(r"^(Words in text|Words in headers|Words outside text \(captions, etc\.\)): (\d+)$")
+TOTAL_KEYS = ("Words in text", "Words in headers", "Words outside text (captions, etc.)")
 
 
 class CountError(Exception):
@@ -67,23 +70,69 @@ def collect_files(cfg: Config) -> tuple[list[Path], list[str], dict[Path, Path]]
     return files, warnings, tops
 
 
-def count_words(cfg: Config, files: list[Path]) -> dict[str, int]:
-    """Words in each file, keyed by path relative to the project root."""
+def clean_heading(title: str) -> str:
+    """A chapter title as plain text: LaTeX commands and braces removed (`A \\emph{new} method` -> `A new method`)."""
+    title = re.sub(r"\\[a-zA-Z]+\*?(\[[^\]]*\])?", " ", title).replace("~", " ")
+    return " ".join(re.sub(r"[{}\\]", "", title).split())
+
+
+def first_chapter(path: Path) -> str:
+    """The title of the first \\chapter in the file, as plain text ("" if it has none or can't be read)."""
+    try:
+        text = COMMENT_RE.sub("", path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return ""
+    m = CHAPTER_RE.search(text)
+    return clean_heading(m[1]) if m else ""
+
+
+def count_chapters(cfg: Config, files: list[Path]) -> dict[str, list[tuple[str, int]]]:
+    """Words in each file, split by \\chapter: for each file (keyed by path relative to the project root), the
+    chapters it contains in document order, as (title, words). Text before a file's first \\chapter, and a file
+    without one, has the title ""."""
     if not files:
         return {}
     names = [cfg.rel(f) for f in files]
     try:
-        run = subprocess.run([cfg.texcount, "-brief", "-utf8", *cfg.texcount_args, *names], cwd=cfg.root,
+        run = subprocess.run([cfg.texcount, "-utf8", "-sub=chapter", *cfg.texcount_args, *names], cwd=cfg.root,
                              capture_output=True, text=True)
     except FileNotFoundError:
         raise CountError(f"`{cfg.texcount}` not found: install it (`tlmgr install texcount`, e.g. for TinyTeX), "
                          f"or set words.texcount in {cfg.path.name} to its full path") from None
     if run.returncode != 0:
         raise CountError(f"texcount failed: {run.stderr.strip() or run.stdout.strip()}")
-    counts = {}
-    for text, headers, captions, name in BRIEF_RE.findall(run.stdout):
-        counts[name.strip()] = int(text) + cfg.headers * int(headers) + cfg.captions * int(captions)
-    return {name: counts.get(name, 0) for name in names}
+
+    def words(text, headers, captions):
+        return int(text) + cfg.headers * int(headers) + cfg.captions * int(captions)
+
+    # texcount prints a block per file: "File: <name>", its totals, then (if it has chapters) "Subcounts:" with a
+    # line per chapter. A last block, "Total", sums the files.
+    counts, totals, name = {}, {}, None
+    for line in run.stdout.splitlines():
+        if line.startswith("File: "):
+            name = line[6:].strip()
+            counts[name], totals[name] = [], ["0", "0", "0"]
+        elif line.strip() == "Total":
+            break
+        elif name is not None and (m := TOTAL_RE.match(line)):
+            totals[name][TOTAL_KEYS.index(m[1])] = m[2]
+        elif name is not None and (m := SUBCOUNT_RE.match(line)):
+            label = m[4].strip()
+            title = clean_heading(label[len("Chapter:"):]) if label.startswith("Chapter:") else ""
+            counts[name].append((title, words(*m.group(1, 2, 3))))
+    result = {}
+    for path, name in zip(files, names):
+        if counts.get(name):
+            chapters = counts[name]
+        elif name in totals:                    # no subcounts: no \chapter, or one starting the file
+            chapters = [(first_chapter(path), words(*totals[name]))]
+        else:                                   # texcount printed nothing for it
+            chapters = [("", 0)]
+        merged: dict[str, int] = {}
+        for title, n in chapters:               # e.g. text before the first \chapter and a \part both have ""
+            merged[title] = merged.get(title, 0) + n
+        result[name] = list(merged.items())
+    return result
 
 
 def _bookmarks(outline):
