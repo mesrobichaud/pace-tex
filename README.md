@@ -81,6 +81,9 @@ texcount_args = []              # extra texcount arguments, e.g. ["-incbib"]
 start_label = ""                # start at the page numbered this, e.g. "1" ("" = first page of the PDF)
 end_bookmarks = []              # stop before the bookmark with this title, e.g. ["References"] ([] = end of PDF)
 
+[plot]
+window = "6 months"             # the time the plot shows, up to the last build: e.g. "8 weeks", "1 year" or "all"
+
 # ...
 ```
 
@@ -186,6 +189,10 @@ Then run `pacetex plot` (or build with `--plot`) to redraw the plot.
 - **Total words over time**, the area under the line split by chapter.
 - **One strip per chapter**, shaded on each day the chapter changed: blue where it gained words, red where it lost
   them (e.g. text moved to another chapter), darker for more words.
+
+The charts show the last 6 months up to the last build, starting from the counts on the first day shown. Set
+`window` in `[plot]` to show a different length of time (`"8 weeks"`, `"1 year"`), or `"all"` for everything logged.
+The latest counts above the charts don't depend on it.
 
 The chapter split comes from `progress/files.csv`, so it starts on the first build logged with per-file counts;
 before that the area is plain light blue. By default:

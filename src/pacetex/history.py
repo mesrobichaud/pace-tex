@@ -231,6 +231,19 @@ def _tiles(cfg: Config, days: dict[str, dict]) -> list[tuple[str, str, str]]:
     return tiles
 
 
+def since(days: dict[str, dict], start: date | None) -> dict[str, dict]:
+    """The days from `start` on (all if None). If there are days before it, the last of them is moved to `start`,
+    so the plot starts at the counts it had then."""
+    if start is None:
+        return days
+    first = start.isoformat()
+    before = [day for day in days if day < first]
+    kept = {day: counts for day, counts in days.items() if day >= first}
+    if before and first not in kept:
+        kept = {first: days[before[-1]], **kept}
+    return kept
+
+
 def plot(cfg: Config):
     """The latest counts, total words over time split into chapters, and a strip per chapter shaded on the days
     it changed."""
@@ -244,7 +257,10 @@ def plot(cfg: Config):
     days = daily(read(cfg.csv))
     if not days:
         return
-    file_days = daily_files(read(cfg.files_csv))
+    tiles = _tiles(cfg, days)
+    start = cfg.window_start(date.fromisoformat(list(days)[-1]))
+    days = since(days, start)
+    file_days = since(daily_files(read(cfg.files_csv)), start)
     series = chapter_series(cfg, file_days)
     sans, mono = _fonts()
 
@@ -277,7 +293,7 @@ def plot(cfg: Config):
 
         if cfg.title:
             fig_text(PAD, 0.33, cfg.title, fontsize=12, weight="bold", color=INK)
-        for i, (label, value, note) in enumerate(_tiles(cfg, days)):
+        for i, (label, value, note) in enumerate(tiles):
             x = PAD + i * 1.4
             fig_text(x, tiles_top + 0.27, label, family="monospace", fontsize=6.5)
             fig_text(x, tiles_top + 0.56, value, family="monospace", fontsize=15, color=INK)
