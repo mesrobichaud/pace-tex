@@ -90,6 +90,10 @@ window = "6 months"             # the time the plot shows, up to the last build:
 An `exclude` pattern without a `/` matches a file name in any folder (`appendix*` matches `chapters/appendix-a.tex`),
 and `.tex` may be left off. A pattern with a `/` matches the whole path from the project folder.
 
+A file added to `exclude` later is also taken out of the days already logged, so it doesn't show as words removed
+on the day you excluded it. This uses the per-file log (`progress/files.csv`); days logged before it existed keep
+their totals as logged. The log files themselves aren't changed.
+
 ### More on page counting
 
 By default every page of the PDF is counted. To count only part of it, set where counting starts and stops in

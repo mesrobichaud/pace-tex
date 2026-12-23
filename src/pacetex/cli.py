@@ -45,7 +45,7 @@ def total(chapters: dict[str, list[tuple[str, int]]]) -> int:
 def progress_lines(cfg: Config, words: int, pages: int | None) -> list[str]:
     """Counts with their change since the last build before today, and the pace needed to reach the goals."""
     today = dt.date.today().isoformat()
-    before = [row for day, row in history.daily(history.read(cfg.csv)).items() if day < today]
+    before = [row for day, row in history.counted(cfg)[0].items() if day < today]
     lines = []
     for name, now, goal in (("words", words, cfg.goal_words), ("pages", pages, cfg.goal_pages)):
         if now is None:

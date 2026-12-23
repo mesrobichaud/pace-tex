@@ -138,6 +138,23 @@ def daily_files(rows: list[dict]) -> dict[str, dict[tuple[str, str], int]]:
     return {time[:10]: words for time, words in sorted(builds.items())}
 
 
+def counted(cfg: Config) -> tuple[dict[str, dict], dict[str, dict[tuple[str, str], int]]]:
+    """`daily` and `daily_files` of the logs, less the files the current `exclude` matches: their words are taken
+    out of the per-file counts and the total of every day that has per-file counts. So a file excluded today doesn't
+    show as words removed today. Days logged before per-file counts were kept stay as logged."""
+    days = daily(read(cfg.csv))
+    file_days = daily_files(read(cfg.files_csv))
+    excluded = {f for words in file_days.values() for f, _ in words if cfg.is_excluded(cfg.root / f)}
+    if not excluded:
+        return days, file_days
+    for day, words in file_days.items():
+        cut = sum(n for (f, _), n in words.items() if f in excluded)
+        file_days[day] = {key: n for key, n in words.items() if key[0] not in excluded}
+        if cut and day in days:
+            days[day] = {**days[day], "words": str(int(days[day]["words"]) - cut)}
+    return days, file_days
+
+
 # The plot's style: a blue total line and strips, pastel chapter fills, warm text and hairlines, monospace numbers
 # and uppercase labels.
 INK, MUTED = "#1c1b19", "#686359"
@@ -268,13 +285,13 @@ def plot(cfg: Config):
     from matplotlib.patches import Rectangle
     from matplotlib.transforms import blended_transform_factory
 
-    days = daily(read(cfg.csv))
+    days, file_days = counted(cfg)
     if not days:
         return
     tiles = _tiles(cfg, days)
     start = cfg.window_start(date.fromisoformat(list(days)[-1]))
     days = since(days, start)
-    file_days = since(daily_files(read(cfg.files_csv)), start)
+    file_days = since(file_days, start)
     series = chapter_series(cfg, file_days)
     sans, mono = _fonts()
 
