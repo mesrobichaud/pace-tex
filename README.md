@@ -44,7 +44,7 @@ With TinyTeX or other minimal installs: it needs to be added with `tlmgr install
 
 
 ```sh
-pip install git+https://github.com/mesrobichaud/PaceTex
+pip install git+https://github.com/mesrobichaud/pace-tex
 ```
 
 The LaTeX Workshop recipe calls it by its full path, so if it's installed in an environment, that env doesn't need to be active in VSCodium.
