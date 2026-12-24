@@ -1,7 +1,9 @@
 """Find and read a project's pacetex.toml."""
 from __future__ import annotations
 
+import calendar
 import datetime as dt
+import re
 import sys
 from dataclasses import dataclass
 from fnmatch import fnmatch
@@ -14,6 +16,7 @@ else:
 
 CONFIG_NAME = "pacetex.toml"
 OLD_CONFIG_NAME = "tex-pace.toml"    # the name before the project was renamed PaceTex; still read
+WINDOW_RE = re.compile(r"(\d+)\s*(day|week|month|year)s?")
 
 TEMPLATE = """\
 # PaceTex configuration. Paths are relative to this file. See the PaceTex README for details and examples.
@@ -38,6 +41,9 @@ end_bookmarks = []             # stop before the bookmark with this title, e.g. 
 csv = "progress/progress.csv"
 files_csv = "progress/files.csv"   # words in each counted file, per build
 plot = "progress/progress.png"
+
+[plot]
+window = "6 months"            # the time the plot shows, up to the last build: e.g. "8 weeks", "1 year" or "all"
 
 [goal]                         # optional
 # words = 80000
@@ -73,6 +79,7 @@ class Config:
     csv: Path
     files_csv: Path
     plot: Path
+    window: tuple[int, str] | None      # e.g. (6, "month"); None = all
     goal_words: int | None
     goal_pages: int | None
     goal_date: dt.date | None
@@ -98,6 +105,34 @@ class Config:
             if _matches(rel, patterns):
                 return name
         return None
+
+    def chapter_titled(self, title: str) -> str | None:
+        """The chapter `[chapters]` assigns a \\chapter{title} to, if any (e.g. an old title of a renamed chapter)."""
+        for name, patterns in self.chapters.items():
+            if any(fnmatch(title, pattern) for pattern in patterns):
+                return name
+        return None
+
+    def window_start(self, last: dt.date) -> dt.date | None:
+        """The first day the plot shows when the last build was on `last` (None: all of them)."""
+        if self.window is None:
+            return None
+        n, unit = self.window
+        if unit in ("day", "week"):
+            return last - dt.timedelta(days=n * (7 if unit == "week" else 1))
+        year, month = divmod(last.year * 12 + last.month - 1 - n * (12 if unit == "year" else 1), 12)
+        return dt.date(year, month + 1, min(last.day, calendar.monthrange(year, month + 1)[1]))
+
+
+def _window(path: Path, text: str) -> tuple[int, str] | None:
+    text = text.strip().lower()
+    if text == "all":
+        return None
+    match = WINDOW_RE.fullmatch(text)
+    if not match or int(match[1]) == 0:
+        raise ConfigError(f'{path}: `plot.window` should be e.g. "6 months", "8 weeks", "1 year" or "all", '
+                          f'not {text!r}')
+    return int(match[1]), match[2]
 
 
 def _matches(rel: str, patterns: list[str]) -> bool:
@@ -164,6 +199,7 @@ def load(start: Path) -> Config:
         csv=root / get("output", "csv", str, "progress/progress.csv"),
         files_csv=root / get("output", "files_csv", str, "progress/files.csv"),
         plot=root / get("output", "plot", str, "progress/progress.png"),
+        window=_window(path, get("plot", "window", str, "6 months")),
         goal_words=get("goal", "words", int, None),
         goal_pages=get("goal", "pages", int, None),
         goal_date=get("goal", "date", dt.date, None),

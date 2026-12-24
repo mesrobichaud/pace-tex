@@ -29,8 +29,11 @@ $ pacetex status
   main.tex                       312
   chapters/introduction.tex    3,412
   chapters/methods.tex         5,208
+  chapters/results.tex         4,180
+    Results                    2,940
+    Discussion                 1,240
                             --------
-  8,932 words (+412 today), goal 80,000: 71,068 to go, 205/day for 346 days
+  13,112 words (+412 today), goal 80,000: 66,888 to go, 194/day for 346 days
   41 pages (+2 today)
 ```
 
@@ -41,7 +44,7 @@ With TinyTeX or other minimal installs: it needs to be added with `tlmgr install
 
 
 ```sh
-pip install git+https://github.com/mesrobichaud/PaceTex
+pip install git+https://github.com/mesrobichaud/pace-tex
 ```
 
 The LaTeX Workshop recipe calls it by its full path, so if it's installed in an environment, that env doesn't need to be active in VSCodium.
@@ -78,11 +81,18 @@ texcount_args = []              # extra texcount arguments, e.g. ["-incbib"]
 start_label = ""                # start at the page numbered this, e.g. "1" ("" = first page of the PDF)
 end_bookmarks = []              # stop before the bookmark with this title, e.g. ["References"] ([] = end of PDF)
 
+[plot]
+window = "6 months"             # the time the plot shows, up to the last build: e.g. "8 weeks", "1 year" or "all"
+
 # ...
 ```
 
 An `exclude` pattern without a `/` matches a file name in any folder (`appendix*` matches `chapters/appendix-a.tex`),
 and `.tex` may be left off. A pattern with a `/` matches the whole path from the project folder.
+
+A file added to `exclude` later is also taken out of the days already logged, so it doesn't show as words removed
+on the day you excluded it. This uses the per-file log (`progress/files.csv`); days logged before it existed keep
+their totals as logged. The log files themselves aren't changed.
 
 ### More on page counting
 
@@ -146,6 +156,7 @@ whenever you want to see it.
 | `pacetex status` | words per file, pages, and progress towards the goals, without logging |
 | `pacetex log` | count and add a row to the log (`--plot` to redraw the plot, `--pdf FILE`) |
 | `pacetex plot` | redraw the plot from the log |
+| `pacetex backfill` | add the counts of earlier days from the git history (see [Earlier progress](#earlier-progress)) |
 
 Every command takes `-C DIR` to run on the project in `DIR`; `pacetex.toml` is looked for there and in its parent
 folders. (A `tex-pace.toml`, the name before the project was renamed PaceTex, is still read.)
@@ -157,12 +168,35 @@ The log has one row per build (`timestamp, commit, words, pages`). `commit` is t
 are uncommitted changes. A rebuild that changes nothing isn't logged again. The plot shows the last build of
 each day. 
 
-A second log, `progress/files.csv` (`files_csv` in `[output]`), has the words in each counted file: one row per
-file per build (`timestamp, file, words`), with the same timestamp as the build's row in `progress.csv`. These are
-the files `pacetex status` lists: those matched by `include` and the files they `\input` / `\include`, less
-`exclude`. 
+A second log, `progress/files.csv` (`files_csv` in `[output]`), has the words in each counted file and chapter:
+one row per `\chapter` per file per build (`timestamp, file, chapter, words`), with the same timestamp as the
+build's row in `progress.csv`. `chapter` is the `\chapter{...}` title, or empty for the text before a file's first
+`\chapter`. The files are those `pacetex status` lists: those matched by `include` and the files they `\input` /
+`\include`, less `exclude`. A `files.csv` from an earlier version, without the `chapter` column, is converted on the
+next build.
 
-To backfill earlier progress, add rows to the CSV in any order, with the date as `YYYY-MM-DD` (a time is optional)
+### Earlier progress
+
+If the project is in a git repository, `pacetex backfill` counts the words as they were at the last commit of each
+day, from the first commit on, and adds them to the logs:
+
+```
+pacetex backfill --dry-run    # list the days and counts it would add
+pacetex backfill --plot       # add them, and redraw the plot
+```
+
+- Only days before the first day already in a log are added, so a build is never replaced and running it again adds
+  nothing. If `files.csv` starts later than `progress.csv` (it was added in a later version), the words per file and
+  chapter are added for the days before it.
+- Only commits that change a `.tex` file in the project folder count. A merged branch counts on the day of the merge.
+- The current `pacetex.toml` is used for every commit. A day where no file matches `include` (e.g. the main file
+  had another name) is skipped with a warning.
+- Pages are left empty: old commits aren't compiled.
+- `--totals-only` adds only total words to `progress.csv`; `--since YYYY-MM-DD` skips earlier commits.
+- Work that was never committed can't be counted, and a day's count is from that day's last commit: with
+  Overleaf's git sync, for example, a week of work pulled at once shows on the day it was pulled.
+
+Without git, add rows to `progress.csv` by hand, in any order, with the date as `YYYY-MM-DD` (a time is optional)
 and the commit and pages left empty if you don't know them:
 
 ```
@@ -182,19 +216,31 @@ Then run `pacetex plot` (or build with `--plot`) to redraw the plot.
 - **One strip per chapter**, shaded on each day the chapter changed: blue where it gained words, red where it lost
   them (e.g. text moved to another chapter), darker for more words.
 
-The chapter split comes from `progress/files.csv`, so it starts on the first build logged with per-file counts;
-before that the area is plain light blue. By default each file the main file includes is a chapter, together with the
-files it includes, named by its first `\chapter{...}` title (or else its file name); the main file's own text is a
-chapter of its own. To group files differently, name the chapters in `pacetex.toml`, each with the files that belong
-to it (patterns as in `exclude`):
+The charts show the last 6 months up to the last build, starting from the counts on the first day shown. Set
+`window` in `[plot]` to show a different length of time (`"8 weeks"`, `"1 year"`), or `"all"` for everything logged.
+The latest counts above the charts don't depend on it.
+
+The chapter split comes from `progress/files.csv`, so it starts on the first day with per-file counts (logged by a
+build or by `pacetex backfill`); before that the area is plain light blue. By default:
+
+- Each file the main file includes is a chapter, together with the files it includes, named by its first
+  `\chapter{...}` title (or else its file name). The main file's own text is a chapter of its own.
+- A file with several `\chapter`s (or a thesis written in one file) is split at each `\chapter`, and each part is
+  named by its title. Text before the file's first `\chapter` is named after the file.
+- A chapter renamed in its own file keeps its history, and so does a chapter file moved or renamed if its
+  `\chapter` title is unchanged. A chapter renamed inside a file of several chapters starts a new chapter; to join
+  the two, list both titles under one name in `[chapters]`.
+
+To group differently, name the chapters in `pacetex.toml`, each with the files or `\chapter` titles that belong to it
+(patterns as in `exclude`; a title is matched in full, with `*` and `?` as wildcards):
 
 ```toml
 [chapters]
 "Introduction" = ["chapters/intro*"]
-"Methods" = ["chapters/methods/*", "appendix-b"]
+"Methods" = ["chapters/methods/*", "appendix-b", "Experimental Setup", "Method*"]
 ```
 
-Files not listed keep their default chapter. Chapters are grouped when the plot is drawn, so a change here
+Anything not listed keeps its default chapter. Chapters are grouped when the plot is drawn, so a change here
 regroups every day already logged. Up to 8 chapters are shown; past that, the last ones are shown together as
 "Other", as are files that are no longer counted.
 
